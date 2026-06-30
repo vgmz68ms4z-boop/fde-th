@@ -51,10 +51,21 @@ Reproduce: `phase1/launch.sh` (network→subnet→track→chain→convert) → `
   (`0x118cdaa7`). Admin **via PoAManager** passes both ownership gates and only reverts on
   `MaxChurnRateExceeded` (`0xdfae8801`) — proving authorization.
 
-## Phases 2–4 — parked (pending validation gate)
-- Phase 2: C-Chain ERC-20 → L1 native gas via ICTT (ERC20TokenHome ↔ NativeTokenRemote + relayer).
-- Phase 3: PoA→PoS handoff (NativeTokenStakingManager; transfer ValidatorManager ownership) + staked 2nd validator.
-- Phase 4: cross-chain settlement demo.
+## Operator tooling (`tools/`)
+Manual terminal toolkit for operating/observing the chain (bash + cast/curl/jq, auto-sources
+`run/env.sh`). Observability: `status, block, tx, receipt, logs, watch, balance, validators`.
+State-changing: `send`. Admin: `mint-native` (Native Minter precompile), `validator-admin`
+(PoAManager onlyOwner). See `tools/README.md`. Tested against the live Phase-1 L1.
 
-## Test results
-_(record command outputs / block heights / validator queries here as Phase 1 executes)_
+## Next steps
+- **Deliverable:** flesh out `~/work/WRITEUP.md` (drafted for Phase 0/1) as later phases land.
+- **validator-admin completion flow:** scripts cover the L1-side `initiate*`; add the P-chain
+  round trip (`RegisterL1ValidatorTx`/`SetL1ValidatorWeightTx` + `complete*`) — this is the
+  Phase-3 staking machinery, reusable for PoA ops.
+- **Robustness:** `phase1/launch.sh` hardcodes the precomputed deployer-nonce addresses; if the
+  deployer key changes, recompute them. Consider deriving them in-script.
+- **Phase 2:** C-Chain ERC-20 → L1 native gas via ICTT (ERC20TokenHome ↔ NativeTokenRemote +
+  relayer); grant the NativeTokenRemote Native-Minter `enabled` rights at runtime.
+- **Phase 3:** PoA→PoS handoff (deploy NativeTokenStakingManager; `transferValidatorManager
+  Ownership` → StakingManager) + register a staked 2nd validator through the full round trip.
+- **Phase 4:** cross-chain settlement demo (payer C-Chain → payee L1 native balance).

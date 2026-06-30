@@ -72,7 +72,12 @@ Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/validator-manager/`
   `transferUnderlyingValidatorManagerOwnership`; the real contract function is
   **`transferValidatorManagerOwnership`**.
 
-## Build toolchain status (Phase 0)
-- subnet-evm VM plugin: **built** → `~/work/run/plugins/srEXiWaHuhNyGwPUi444Tu47ZEDwxTWrbQiuD7FmgSAQ6X7Dy` (66 MB ELF).
-- Contracts: **compiled** offline (OZ + forge-std vendored under `icm-services/lib/`) →
-  `~/work/contracts/out/` (ValidatorManager, PoAManager, ExampleERC20, etc.).
+## Build/run status
+- **Phase 0:** subnet-evm VM plugin **built** → `run/plugins/<vmID>` (66 MB ELF); contracts
+  **compiled** offline (OZ + forge-std vendored under `icm-services/lib/`) → `contracts/out/`.
+- **Phase 1: COMPLETE** — PoA L1, one validator (see `ROADMAP.md` for results). Reproduced by
+  `phase1/{launch,deploy,verify}.sh` + `run/initl1`. Topology note: 2-node primary network, **one
+  L1 validator** (node1 only enables signature-aggregator bootstrap — `GOTCHAS.md` G7d).
+- **Operator tooling:** `tools/` (observability + admin) — see `tools/README.md`.
+- **`initl1` tool** (`phase1/initl1/`): builds the `SubnetToL1Conversion` Warp message, gets it
+  signed by the aggregator, and delivers `initializeValidatorSet` via the Warp tx predicate.

@@ -64,7 +64,17 @@
 - **Note:** use `--rpc-url http://127.0.0.1:<port> --key-name ewoq --allow-insecure-http` (localhost is permitted). Network ID auto-detected (88888), address HRP `custom`.
 
 ### G9. Version skew (platform-cli ↔ node) — benign so far
-- platform-cli is built against avalanchego **v1.14.1**; the node is **v1.14.2**. Subnet/chain creation P-chain txs worked, so they are compatible in practice. Watch this at conversion/validator-registration time.
+- platform-cli is built against avalanchego **v1.14.1**; the node is **v1.14.2**. Subnet/chain creation, L1 conversion, and validator registration all worked, so they are compatible in practice.
+
+### G10. `forge create --constructor-args` swallows later flags
+- **Symptom:** `forge create <c> --constructor-args 0 --private-key … --rpc-url …` ignored `--rpc-url` and tried `localhost:8545`.
+- **Cause:** `--constructor-args` is variadic; placed before other flags it consumes them as constructor args.
+- **Resolution:** put `--constructor-args` **last** on the command line (see `phase1/deploy.sh`).
+
+### G11. `cast` field-access quirks (foundry 1.7.1)
+- `cast tx <hash> [field]` and `cast receipt <hash> [field]` take the field **positionally** — there is no `--field` flag.
+- `cast block <hash>` has **no** positional field; extract fields with `cast block … --json | jq -r '.field'`.
+- `cast receipt <hash> status` returns `true`/`false` (not `0x1`/`0x0`); the `--json` form returns `0x1`. Handle both when scripting (done in `tools/`).
 
 ## Key/role isolation decision (P1, pending confirmation)
 - Reusing **ewoq** as the L1 deployer is risky for the precompute approach: any stray L1 tx from ewoq shifts its nonce and breaks the committed conversion address. EVM nonces are per-account-per-chain (P-chain ops don't affect them), but tooling/relayer/test txs could. **Leaning to a dedicated deployer key**, funded in genesis and set as Native-Minter admin; ewoq stays the P-chain signer. Mirrors the relayer's "exclusive key" requirement in Phase 2.
