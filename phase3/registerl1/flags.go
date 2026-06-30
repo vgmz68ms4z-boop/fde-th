@@ -69,7 +69,7 @@ func parseFlags() *config {
 		duration = flag.Uint64("min-stake-duration", 3600, "minStakeDuration seconds")
 
 		aggURL    = flag.String("agg-url", "http://127.0.0.1:8090/aggregate-signatures", "signature-aggregator endpoint (live route)")
-		ackMode   = flag.String("ack-mode", "primary", "leg-B ack signer: primary (P-Chain/primary network) | subnet (L1 self-attest)")
+		ackMode   = flag.String("ack-mode", "subnet", "leg-B ack signer: subnet (L1 set — correct: warp verifies P-Chain-sourced msgs against the L1 subnet, config.go:234) | primary (fallback)")
 		primaryID = flag.String("primary-network-id", "11111111111111111111111111111111LpoYY", "primary network subnet id (cb58)")
 	)
 	flag.Parse()

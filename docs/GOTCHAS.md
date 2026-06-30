@@ -114,3 +114,18 @@
   `deploy_registry.sh`). Avoids `forge create`'s cwd/recompile and the G10 variadic-flag trap.
   Confirmed no linked libraries in ERC20TokenHome/NativeTokenRemote/ExampleERC20 (`linkReferences`
   empty), so plain `--create` is safe.
+
+### G16. P-Chain→L1 ack is verified against the L1 subnet, NOT the primary network
+- **Symptom (anticipated):** if leg B aggregates the `L1ValidatorRegistration(registered=true)` ack
+  with the **primary network**, `completeValidatorRegistration` would reject it ("cannot retrieve
+  validator set" / signature verify fail) even with both nodes signing.
+- **Cause:** the subnet-evm warp precompile verifies a warp message whose `SourceChainID ==
+  PlatformChainID` (the P-Chain) against the **receiving L1's own subnet** validator set, never the
+  primary network — hardcoded at `avalanchego/graft/subnet-evm/precompile/contracts/warp/config.go:234`
+  ("the primary network validator set is never required when verifying messages from the P-chain").
+  This holds regardless of `requirePrimaryNetworkSigners`.
+- **Resolution:** sign the ack with the **L1 subnet** + the RegisterL1Validator-preimage justification
+  (matches `icm-contracts tests/utils/validator_manager.go:1488`). `registerl1 -ack-mode subnet` (now
+  the default). node0 alone (weight 100 of 120 ≥ 67%) satisfies the L1-subnet quorum, so the ack does
+  NOT need both nodes. Corrected an earlier wrong assumption that the ack needed 67% of the primary
+  network.

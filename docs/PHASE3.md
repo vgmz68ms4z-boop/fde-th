@@ -28,8 +28,9 @@ deferred and why.
 1. **Zero-downtime to the validator set — restart node1 *only*, never the network.**
    The prior plan called `tmpnetctl restart-network`, which bounces **both** nodes and re-randomizes
    **all** dynamic ports. In production you never bounce the running validator set to onboard one
-   validator — and here node0 is the **sole subnet signer** for the L1→P initiate leg and one of two
-   primary signers for the P→L1 ack, so bouncing it is doubly unsafe. Instead, a small Go tool uses
+   validator — and here node0 is the **sole subnet signer** for **both** warp legs (the L1→P initiate
+   *and* the P→L1 ack are verified against the L1 subnet set — see leg D), so bouncing it breaks the
+   whole round trip. Instead, a small Go tool uses
    the tmpnet library's per-node restart: `tmpnet.ReadNetwork` → set node1's `track-subnets` flag →
    `node.Restart(ctx)` (`avalanchego/tests/fixture/tmpnet/node.go:193`). node0 is **never touched**.
    With per-node `RuntimeConfig.Process.ReuseDynamicPorts=true`, node1 keeps its **HTTP/RPC** port
@@ -146,8 +147,9 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
   staking addr in `run/env.sh` (`NODE1_STAKE`/`NODE1_URI`), the `run/sigagg-config.json`
   `manually-tracked-peers` (both nodes), **and the relayer** (re-run `phase2/start-relayer.sh` — it
   reaches node1 by staking IP); restart sig-aggregator + relayer (tmux) so they re-peer. **Gate:** L1
-  still producing (node0 never stopped); node1 healthy and bootstrapped on the L1 chain; sigagg +
-  relayer show connected-stake ≥ quorum on the subnet **and** primary (both nodes).
+  still producing (node0 never stopped); node1 healthy and bootstrapped on the L1 chain; sigagg shows
+  connected-stake ≥ quorum on the **L1 subnet** (node0 = 100% pre-registration → both warp legs can be
+  signed). node1 as a peer is for redundancy/post-registration co-signing, not quorum.
 - **A. Deploy PoS contracts** → `phase3/deploy-staking.sh` (L1, deployer `DEPLOYER_*`): verify
   artifacts + `linkReferences` (link `ValidatorMessages` at existing `LIB_ADDR` if needed — Phase-1
   G7b); `cast code` assert after each deploy; assert `VM.getChurnPeriodSeconds() <= 3600` (settings
@@ -176,14 +178,18 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
      P-Chain (network-id auto-detected from the node; matches the proven `launch.sh:40,51,61`
      pattern — the prior draft omitted `--rpc-url/--allow-insecure-http` and would have hit **Fuji**).
   4. Go: construct the P-Chain ack `L1ValidatorRegistrationMessage(validationID, registered=true)`
-     (source chain = P-Chain blockchainID) → aggregate → deliver
-     `StakingManager.completeValidatorRegistration(msgIndex)` via the **warp predicate** tx (reuse
-     initl1 delivery shape). Checkpoint complete. **Ack signer — confirm during build** (`registerl1
-     -ack-mode`): the production path has the **primary network** sign the P-Chain-native ack (nil
-     justification, needs both nodes for 67%) — *default*; but the pinned tests/utils path
-     (`tests/utils/validator_manager.go:1488`) instead has the **L1 subnet** self-attest with the
-     RegisterL1Validator-preimage justification. Try `primary` first, fall back to `subnet`; log the
-     result to GOTCHAS. (This resolves the prior draft's unqualified "primary network signs the ack".)
+     (source chain = P-Chain blockchainID) → aggregate with the **L1 subnet** + the
+     RegisterL1Validator-preimage justification → deliver `StakingManager.completeValidatorRegistration
+     (msgIndex)` via the **warp predicate** tx (reuse initl1 delivery shape). Checkpoint complete.
+     **Ack signer (VERIFIED, `-ack-mode subnet` is the default):** the L1's warp precompile verifies a
+     **P-Chain-sourced** message against the **L1's own subnet** validator set, never the primary
+     network — hardcoded by `warpMsg.SourceChainID == PlatformChainID` at
+     `subnet-evm/precompile/contracts/warp/config.go:234` ("the primary network validator set is never
+     required when verifying messages from the P-chain"). So the ack is signed by the **L1 subnet**;
+     **node0 alone (weight 100 of 120 ≥ 67%) suffices** — node1 need not co-sign. This matches the
+     pinned `tests/utils/validator_manager.go:1488` (`l1.SubnetID` + preimage justification). `-ack-mode
+     primary` is kept only as a fallback if a future config diverges. (Corrects the prior draft's
+     "primary network signs the ack".)
   - Bounded by the 1-day `registrationExpiry`; resumable on failure; if expired, restart cleanly.
   - Tooling: `phase3/registerl1/` (Go, **builds + unit-tests green** against pinned modules; on-chain
     legs wired but unverified end-to-end) + `phase3/register-validator.sh`.
@@ -241,8 +247,9 @@ operationally optimistic.** Fixes folded in:
 **Reconfirmed correct (no change):** churn allows weight exactly 20 (strict `<`, denominator 100;
 `ValidatorManager.sol:747`); all `StakingManagerSettings` field names incl. `uptimeBlockchainID`;
 `initiateValidatorRegistration` payable + `rewardRecipient` param; boundary values inclusive; node0
-coexistence safe; exactly 2 nodes so "67% primary = both"; `registrationExpiry`=1 day; handoff
-`onlyOwner`-revert mechanics (matches pinned `tests/flows/.../poa_to_pos.go`).
+coexistence safe; `registrationExpiry`=1 day; handoff `onlyOwner`-revert mechanics (matches pinned
+`tests/flows/.../poa_to_pos.go`). *(Superseded:* the prior "ack needs 67% of primary = both nodes"
+was wrong — `config.go:234` verifies P-Chain-sourced warp against the L1 subnet; node0 alone signs.)
 
 ## Production hardening — deferred with rationale (writeup/interview material)
 - **Governable owner over a bare StakingManager** (timelock/multisig + migration-capable manager) —
@@ -266,7 +273,8 @@ coexistence safe; exactly 2 nodes so "67% primary = both"; `registrationExpiry`=
   per-leg tests + checkpointed resume.
 - **Irreversible handoff** — gated pre/post (step B); wrong/zero target would brick the set.
 - **Churn boundary** — weight exactly 20 allowed (strict `<`); if flaky, stake for weight 19.
-- **Signing reachability** — initiate (L1→P) signed by node0 alone (sole subnet validator); ack
-  (P→L1) needs both nodes (67% primary). Ensure both reachable by sigagg before step D.
+- **Signing reachability** — **both** warp legs (initiate L1→P, ack P→L1) are verified against the
+  **L1 subnet** set (`config.go:234`), so node0 alone (100 of 120 ≥ 67%) signs both. Ensure node0 is
+  reachable by the sig-aggregator before step D; node1 reachability is redundancy, not quorum.
 - **StakingManager library linking** — verify `linkReferences`; reuse `LIB_ADDR` if it links
   `ValidatorMessages`.

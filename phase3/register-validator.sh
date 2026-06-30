@@ -11,7 +11,7 @@ need STAKER_PK STAKING_MANAGER VM_ADDR NODE1_ID SUBNET_ID L1_RPC NODE_URI PLATFO
 STATE="$WORK/run/phase3-state.json"
 ICM="${ICM_SERVICES_DIR:-$WORK/icm-services}"
 BIN="$WORK/run/registerl1"
-ACK_MODE="${ACK_MODE:-primary}"   # primary (P-Chain/primary net) | subnet (L1 self-attest); see PHASE3.md leg D
+ACK_MODE="${ACK_MODE:-subnet}"   # subnet = correct (L1 verifies P-Chain-sourced warp vs its OWN subnet set, config.go:234); primary = fallback. See PHASE3.md leg D
 
 # --- node1 BLS pubkey + PoP (from its own info endpoint; persisted) ---
 node1_uri="${NODE1_URI:-}"
