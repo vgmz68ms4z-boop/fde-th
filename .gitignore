@@ -1,0 +1,9 @@
+# Build artifacts / large binaries
+run/
+contracts/out/
+contracts/cache/
+contracts/lib/
+# Verbatim copy of pinned icm-contracts source (lives in /opt/fde/repos; not part of our history).
+# We track only foundry.toml + remappings.txt to document the build setup, plus anything we author.
+contracts/icm-contracts/
+*.log

@@ -1,0 +1,65 @@
+# ARCHITECTURE — verified component map & decisions
+
+> Scope: **Phase 0 + Phase 1 only** (PoA L1 with one validator). Phase 2–4 contracts are noted
+> as forward-pointers, not yet detailed. All facts below were verified against the pinned source
+> in `/opt/fde/repos`, not from memory. Update as work progresses.
+
+## Pinned versions (verified)
+| Component | Version | Path / note |
+|---|---|---|
+| avalanchego (node, tmpnetctl) | **1.14.2** | `/opt/fde/repos/avalanchego/build/{avalanchego,tmpnetctl}` (`version/constants.go`) |
+| subnet-evm + coreth (grafted) | **v1.14.2** | `/opt/fde/repos/avalanchego/graft/subnet-evm` |
+| platform-cli | builds vs avalanchego **v1.14.1** | `/opt/fde/repos/platform-cli/platform` — minor skew vs node 1.14.2; verify first P-chain tx |
+| icm-services relayer | **v1.7.5** (prebuilt) | `/opt/fde/repos/icm-services/build/icm-relayer` |
+| icm-services sig-aggregator | prebuilt | `/opt/fde/repos/icm-services/build/signature-aggregator` |
+| icm-contracts (Solidity) | pragma **0.8.30**, OZ **5.0.2** | `/opt/fde/repos/icm-services/icm-contracts/avalanche`; Foundry root `/opt/fde/repos/icm-services` |
+
+## Validator-manager contracts (the Phase-1 pieces)
+Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/validator-manager/`
+
+- **`ValidatorManager.sol`** — the single core. `Initializable + OwnableUpgradeable + ACP99Manager`.
+  `initialize(ValidatorManagerSettings{admin, subnetID, churnPeriodSeconds, maximumChurnPercentage})`
+  → `__Ownable_init(settings.admin)`. All set mutations (`initiateValidatorRegistration/Removal/
+  WeightUpdate`) are `onlyOwner`. `initializeValidatorSet(ConversionData, msgIndex)` ingests the
+  P-chain `SubnetToL1Conversion` warp message. `complete*` calls are permissionless.
+  **Control of the validator set == ownership of this contract.**
+- **`PoAManager.sol`** — thin `Ownable` wrapper holding an immutable `ValidatorManager` ref.
+  `constructor(address owner, IValidatorManagerExternalOwnable validatorManager)`. Owner (admin
+  EOA) drives the `initiate*` calls; **`transferValidatorManagerOwnership(newOwner)`** hands the
+  underlying manager to a future StakingManager (Phase 3).
+- Forward-pointers (Phase 3+): `StakingManager.sol` (abstract) + `NativeTokenStakingManager.sol`
+  (stake = `msg.value`, rewards minted via Native Minter precompile `0x02..01`).
+
+## Decisions (confirmed)
+1. **PoA control = PoAManager wrapper.** Admin EOA → owns `PoAManager` → owns `ValidatorManager`.
+   Phase-1 "admin key controls the set" is satisfied; Phase-3 handoff is one
+   `transferValidatorManagerOwnership(stakingManager)` call (the repo's documented migration path,
+   `PoAMigration.md`). Tradeoff: one extra contract vs direct EOA ownership.
+2. **ValidatorManager deployed directly, post-launch (no proxy).** The PoA→PoS handoff is an
+   *ownership transfer*, not a contract upgrade, so a proxy is unnecessary. We deploy the
+   implementation after the L1 is up, capture its address, and reference it in `ConvertSubnetToL1`.
+   Tradeoff: not upgradeable — acceptable for this build; revisit for production.
+3. **Relayer + signature-aggregator run as the prebuilt binaries in tmux** (per the working
+   agreement's tmux rule), not docker.
+4. **Native Minter + Warp precompiles are baked into L1 genesis now** (genesis is immutable).
+   `contractNativeMinterConfig.adminAddresses = [deployer EOA]`; the NativeTokenRemote / Staking
+   Manager get *enabled* minter rights at runtime in Phases 2/3. `warpConfig.quorumNumerator = 67`.
+5. **Local network funding via the well-known `ewoq` key** (built into tmpnet and platform-cli;
+   P-chain `--key-name ewoq`, EVM addr `0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC`). No faucet.
+
+## Findings worth recording
+- **VM-ID reconciliation:** subnet-evm `scripts/build.sh` installs the plugin under
+  `DEFAULT_VM_ID = srEXiWaHuhNyGwPUi444Tu47ZEDwxTWrbQiuD7FmgSAQ6X7Dy`, while platform-cli
+  `chain create` *defaults* to `constants.SubnetEVMID` (the bytes `"subnetevm"`, a different CB58).
+  We make them agree by naming the plugin file = the VM ID and passing the **same** `--vm-id` at
+  chain creation. Our plugin is built at `~/work/run/plugins/<that id>`.
+- **Plugin build:** go VCS stamping fails on the root-owned repo (`error obtaining VCS status:
+  exit status 128`); build with **`-buildvcs=false`** and `-o` to an owned path.
+- **Stale doc:** `PoAMigration.md` calls the handoff function
+  `transferUnderlyingValidatorManagerOwnership`; the real contract function is
+  **`transferValidatorManagerOwnership`**.
+
+## Build toolchain status (Phase 0)
+- subnet-evm VM plugin: **built** → `~/work/run/plugins/srEXiWaHuhNyGwPUi444Tu47ZEDwxTWrbQiuD7FmgSAQ6X7Dy` (66 MB ELF).
+- Contracts: **compiled** offline (OZ + forge-std vendored under `icm-services/lib/`) →
+  `~/work/contracts/out/` (ValidatorManager, PoAManager, ExampleERC20, etc.).
