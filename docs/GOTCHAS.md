@@ -52,6 +52,14 @@
 - **Cause:** genesis `timestamp: 0x0` (1970) starts the chain in a **pre-Durango** state, and `eth_estimateGas`/`eth_call` for the first deploy run against the genesis-time ruleset (the chain is still at block 0 because subnet-evm only mints on demand). Pre-Durango, the Shanghai `PUSH0` opcode is invalid. The repo's `warp-genesis-template.json` uses a post-Durango genesis timestamp (`0x667B19F0`) for exactly this reason.
 - **Resolution:** set the genesis `timestamp` to a post-Durango value (`0x667B19F0`). Then the chain is Durango-active from block 0 and PUSH0 is valid. (Genesis is immutable → recreate the chain; deployer nonces reset per chain, so the precomputed addresses are unchanged, but the subnet must be recreated since a subnet converts only once.)
 
+### G7d. signature-aggregator can't bootstrap on a single-node network
+- **Symptom:** `signature-aggregator` fatals at startup: `failed to connect to any bootstrap nodes`.
+- **Cause:** its app-request network connects to primary-network validators discovered via the node's `info.peers` API; on a single-node network `info.peers` is **empty**, so `numConnected` stays 0 (`peers/app_request_network.go`). `manually-tracked-peers` are tracked but not counted toward the bootstrap quorum.
+- **Resolution:** run a **2-node** primary network (node1 exists only so node0's `info.peers` is non-empty). Register **only node0** as the L1 validator (track-subnets + convert on node0), so the L1 validator set is still exactly one. Point the aggregator's `info-api`/`p-chain-api` at node0 and add node0 to `manually-tracked-peers` (so the subnet signature request reaches the validator). Config also needs `allow-private-ips: true` for local IPs.
+
+### G7e. admin-control demo reverts: decoding the right error proves authorization
+- When showing PoA control, simulating `initiateValidatorRemoval` of the sole validator **through PoAManager** reverts with `MaxChurnRateExceeded(100)` (`0xdfae8801`), *not* an ownership error. That's the proof the admin path is authorized: it passed both ownership gates (deployer→PoAManager→ValidatorManager) and only failed a business rule (removing weight 100 = 100% churn > 20% max). A non-owner / the bare admin EOA calling the ValidatorManager directly reverts with `OwnableUnauthorizedAccount` (`0x118cdaa7`).
+
 ### G8. platform-cli against a local network
 - **Note:** use `--rpc-url http://127.0.0.1:<port> --key-name ewoq --allow-insecure-http` (localhost is permitted). Network ID auto-detected (88888), address HRP `custom`.
 

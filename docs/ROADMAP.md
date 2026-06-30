@@ -17,21 +17,39 @@
 - [~] **P0.4** Doc/housekeeping fixes (CLAUDE.md updated; findings recorded in ARCHITECTURE.md).
 - [~] **P0.5** Scoped docs created (ARCHITECTURE/REQUIREMENTS/ROADMAP).
 
-## Phase 1 — PoA L1, one validator
-- [x] P1.1 Local network up; node `NodeID-A56fBtJDemCe9Sqi2HjXyjpFgZACPT2at`; BLS PoP captured
-- [x] P1.2 L1 genesis authored (`phase1/genesis.json`; warp blockTimestamp fixed — see [GOTCHAS](GOTCHAS.md) G6)
-- [x] P1.3 Subnet created → `sKdSqRgiH6ZsQjCTMHaC3NGyDVgf3EBZHd7QexB27E3kj1iVx`
-- [x] P1.4 Node tracks subnet (manual `track-subnets` + restart — G5)
-- [~] P1.5 L1 chain created → `2VWSj2M6EYpwDc1r6xCSWQEmkbovpdhMiSue1SmvZNp3jLxyzP`; genesis valid, **bootstrapping (no blocks yet)** — blocked on validator (G7). Dead chain `Kq9yhk…` from the bad-genesis attempt lingers on the subnet.
-- [ ] P1.6 Deploy ValidatorManager + PoAManager & initialize (convert-first / precompute approach — G7)
-- [ ] P1.7 ConvertSubnetToL1 — single validator registered on P-chain
-- [ ] P1.8 initializeValidatorSet on-chain (warp message via signature-aggregator)
-- [ ] P1.9 Verification: blocks + one validator (P-chain & contract) + admin control demo
-- [ ] **GATE:** validate before Phase 2
+## Phase 1 — PoA L1, one validator — ✅ COMPLETE
 
-### Open decisions before resuming chain actions
-- **Dedicated deployer key** (leaning yes): fund in genesis + set as Native-Minter admin; ewoq stays P-chain signer. Requires regenerating genesis + a clean chain. See [GOTCHAS](GOTCHAS.md) "Key/role isolation".
-- Whether to tear down and rebuild the network/subnet/chain cleanly (recommended, given the dead chain + genesis change) vs. add another chain to the existing subnet.
+Reproduce: `phase1/launch.sh` (network→subnet→track→chain→convert) → `phase1/deploy.sh`
+(VM+lib+PoAManager) → start signature-aggregator (`run/sigagg-config.json`) → `run/initl1`
+(initialize + initializeValidatorSet) → `phase1/verify.sh <validationID>`.
+
+- [x] P1.1 2-node network (node0 = sole L1 validator; node1 = aggregator bootstrap peer — G7d)
+- [x] P1.2 L1 genesis (`phase1/genesis.json`): chainId 99001, post-Durango timestamp (G6),
+      Native Minter admin + Warp; deployer-funded alloc
+- [x] P1.3 Subnet created (platform-cli, ewoq)
+- [x] P1.4 node0 tracks subnet (manual `track-subnets` + restart — G5)
+- [x] P1.5 L1 chain created; bootstraps + produces blocks after conversion
+- [x] P1.6 ValidatorManager(0)+ValidatorMessages(1)+PoAManager(2) deployed at precomputed
+      addresses; `initialize(admin=PoAManager)` (G7, G7b)
+- [x] P1.7 ConvertSubnetToL1 — single validator on P-chain (manager = precomputed VM addr)
+- [x] P1.8 `initializeValidatorSet` via aggregated warp message (`run/initl1`, G7c/G7d)
+- [x] P1.9 Verified — see results below
+- [ ] **GATE:** awaiting validation before Phase 2
+
+### Last successful run (addresses are stable across rebuilds; IDs change per run)
+- ValidatorManager `0xe69FCC9F4DAE73a660844F899f73b5948dfCAF95` (owner = PoAManager)
+- ValidatorMessages lib `0x0b05FD5fc0DD9b8EFA3722a48d72F1095a16e3A7`
+- PoAManager `0x0e9c00e5F33f631D2Ae3E9a71d79b1a5E8782820` (owner = deployer/admin `0x09489ada…`)
+- Deployer `0x09489ada24899f74B5d9c37c348a4e5b2a6F4BC1` (dedicated key; Native-Minter admin)
+
+## Test results (Phase 1)
+- **(1) L1 live & producing blocks:** block height advances on demand (e.g. 6→7 on a tx).
+- **(2) exactly one validator:** P-chain `getCurrentValidators(subnet)` count = 1 (weight 100);
+  contract `getValidator` status = 2 (Active), weight 100; `l1TotalWeight` = 100.
+- **(3) admin controls the set:** `ValidatorManager.owner` = PoAManager; `PoAManager.owner` =
+  admin key. Non-owner / bare admin EOA calling the manager directly → `OwnableUnauthorizedAccount`
+  (`0x118cdaa7`). Admin **via PoAManager** passes both ownership gates and only reverts on
+  `MaxChurnRateExceeded` (`0xdfae8801`) — proving authorization.
 
 ## Phases 2–4 — parked (pending validation gate)
 - Phase 2: C-Chain ERC-20 → L1 native gas via ICTT (ERC20TokenHome ↔ NativeTokenRemote + relayer).

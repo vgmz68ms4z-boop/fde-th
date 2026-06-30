@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Phase 1 — launch a PoA L1 with one validator (up to conversion).
-# Idempotent-ish: tears down any existing tmpnet network under run/networks, then rebuilds.
-# Deploy of the validator-manager contracts + initializeValidatorSet is in deploy.sh.
+# Phase 1 — launch a PoA L1 with ONE validator (up to conversion).
+# Uses a 2-node primary network: node0 is the single L1 validator; node1 exists only so the
+# signature-aggregator can bootstrap (its app-request network needs >=1 primary peer reachable
+# via the info API, which is empty on a single-node network). Only node0 tracks the subnet and
+# is registered as the L1 validator, so the L1 validator set is exactly one.
 set -euo pipefail
 
 WORK=$HOME/work
@@ -13,78 +15,75 @@ VMID=srEXiWaHuhNyGwPUi444Tu47ZEDwxTWrbQiuD7FmgSAQ6X7Dy
 ROOT=$WORK/run/networks
 GENESIS=$WORK/phase1/genesis.json
 
-# dedicated deployer (L1 EVM); ewoq is the P-chain signer
 DEPLOYER_EVM=0x09489ada24899f74B5d9c37c348a4e5b2a6F4BC1
-# precomputed deployer-nonce addresses (stable per chain): VM(0), ValidatorMessages lib(1), PoAManager(2)
 VM_ADDR=0xe69FCC9F4DAE73a660844F899f73b5948dfCAF95
 LIB_ADDR=0x0b05FD5fc0DD9b8EFA3722a48d72F1095a16e3A7
 POA_ADDR=0x0e9c00e5F33f631D2Ae3E9a71d79b1a5E8782820
 
-node_uri() { jq -r '.uri' "$1"/NodeID-*/process.json; }
+val_dir() { ls -d "$1"/NodeID-* | sort | head -1; }      # node0 = validator
+uri_of()  { jq -r '.uri' "$1/process.json"; }
+stake_of(){ jq -r '.stakingAddress' "$1/process.json"; }
+id_of()   { basename "$1"; }
 
-echo "## tearing down any existing network"
-if [ -L "$ROOT/latest" ]; then
-  $TMPNETCTL stop-network --network-dir="$(readlink -f "$ROOT/latest")" 2>/dev/null || true
-fi
+echo "## tear down existing network"
+[ -L "$ROOT/latest" ] && $TMPNETCTL stop-network --network-dir="$(readlink -f "$ROOT/latest")" 2>/dev/null || true
 
-echo "## starting fresh single-node network"
+echo "## start 2-node network (node0=validator, node1=bootstrap peer)"
 AVALANCHEGO_PATH=$AVALANCHEGO $TMPNETCTL start-network \
   --avalanchego-path="$AVALANCHEGO" --plugin-dir="$PLUGDIR" \
-  --node-count=1 --root-network-dir="$ROOT" >/dev/null 2>&1
+  --node-count=2 --root-network-dir="$ROOT" >/dev/null 2>&1
 ND=$(readlink -f "$ROOT/latest")
-URI=$(node_uri "$ND")
-NODE_ID=$(curl -s -X POST --data '{"jsonrpc":"2.0","id":1,"method":"info.getNodeID"}' -H 'content-type:application/json' "$URI/ext/info" | jq -r '.result.nodeID')
-echo "   node=$NODE_ID uri=$URI"
+VALDIR=$(val_dir "$ND"); VAL_URI=$(uri_of "$VALDIR"); VAL_ID=$(id_of "$VALDIR")
+echo "   validator=$VAL_ID uri=$VAL_URI"
 
-echo "## creating subnet (ewoq)"
-SUBNET_ID=$($PLATFORM subnet create --rpc-url "$URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/Subnet ID:/{print $NF}')
+echo "## create subnet (ewoq via validator node)"
+SUBNET_ID=$($PLATFORM subnet create --rpc-url "$VAL_URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/Subnet ID:/{print $NF}')
 echo "   subnet=$SUBNET_ID"
 
-echo "## tracking subnet + restart"
-CFG=$(ls "$ND"/NodeID-*/config.json)
+echo "## track subnet on validator node + restart"
+CFG="$VALDIR/config.json"
 tmp=$(mktemp); jq --arg s "$SUBNET_ID" '.flags["track-subnets"]=$s' "$CFG" > "$tmp" && mv "$tmp" "$CFG"
 $TMPNETCTL restart-network --network-dir="$ND" >/dev/null 2>&1
-URI=$(node_uri "$ND")   # port changes on restart
-echo "   uri=$URI"
+VAL_URI=$(uri_of "$VALDIR"); VAL_STAKE=$(stake_of "$VALDIR")   # ports change on restart
+echo "   validator uri=$VAL_URI staking=$VAL_STAKE"
 
-echo "## creating L1 chain"
+echo "## create L1 chain"
 BID=$($PLATFORM chain create --subnet-id "$SUBNET_ID" --genesis "$GENESIS" --vm-id "$VMID" \
-  --name tcashL1 --rpc-url "$URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/Chain ID:/{print $NF}')
-L1_RPC="$URI/ext/bc/$BID/rpc"
+  --name tcashL1 --rpc-url "$VAL_URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/Chain ID:/{print $NF}')
+L1_RPC="$VAL_URI/ext/bc/$BID/rpc"
 echo "   chain=$BID"
 
-echo "## fetching node BLS PoP for conversion"
-POP=$(curl -s -X POST --data '{"jsonrpc":"2.0","id":1,"method":"info.getNodeID"}' -H 'content-type:application/json' "$URI/ext/info" | jq -r '.result.nodePOP')
+echo "## fetch validator BLS PoP"
+POP=$(curl -s -X POST --data '{"jsonrpc":"2.0","id":1,"method":"info.getNodeID"}' -H 'content-type:application/json' "$VAL_URI/ext/info" | jq -r '.result.nodePOP')
 BLS_PK=$(echo "$POP" | jq -r '.publicKey'); BLS_POP=$(echo "$POP" | jq -r '.proofOfPossession')
 
-echo "## converting subnet -> L1 (single validator; manager = precomputed $VM_ADDR)"
+echo "## convert subnet -> L1 (single validator = node0; manager = precomputed $VM_ADDR)"
 $PLATFORM subnet convert-l1 --subnet-id "$SUBNET_ID" --chain-id "$BID" --manager "$VM_ADDR" \
-  --validator-node-ids "$NODE_ID" --validator-bls-public-keys "$BLS_PK" --validator-bls-pops "$BLS_POP" \
+  --validator-node-ids "$VAL_ID" --validator-bls-public-keys "$BLS_PK" --validator-bls-pops "$BLS_POP" \
   --validator-weights "100" --validator-balance 1.0 \
-  --rpc-url "$URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/TX ID:|successfully/'
+  --rpc-url "$VAL_URI" --key-name ewoq --allow-insecure-http 2>&1 | awk '/TX ID:|successfully/'
 
 cat > "$WORK/run/env.sh" <<EOF
 # Phase 1 runtime context (generated by launch.sh)
-export AVALANCHEGO_PATH=$AVALANCHEGO
 export PLATFORM=$PLATFORM
 export VMID=$VMID
-export NODE_URI=$URI
-export NODE_ID=$NODE_ID
+export NODE_URI=$VAL_URI
+export NODE_ID=$VAL_ID
+export NODE_STAKE=$VAL_STAKE
 export NETWORK_ID=88888
 export SUBNET_ID=$SUBNET_ID
 export BLOCKCHAIN_ID=$BID
 export L1_RPC=$L1_RPC
+export BLS_PK=$BLS_PK
 export DEPLOYER_EVM=$DEPLOYER_EVM
-export DEPLOYER_PK=$(cat "$WORK/run/deployer.hex" | sed 's/^0x//' | sed 's/^/0x/')
+export DEPLOYER_PK=$(sed 's/^0x//;s/^/0x/' "$WORK/run/deployer.hex")
 export VM_ADDR=$VM_ADDR
 export LIB_ADDR=$LIB_ADDR
 export POA_ADDR=$POA_ADDR
 EOF
 echo "## wrote run/env.sh"
-echo "## waiting for chain to bootstrap"
 for i in $(seq 1 10); do
-  r=$(curl -s -X POST --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"info.isBootstrapped\",\"params\":{\"chain\":\"$BID\"}}" -H 'content-type:application/json' "$URI/ext/info" | jq -r '.result.isBootstrapped')
-  [ "$r" = "true" ] && { echo "   bootstrapped"; break; }
-  sleep 3
+  r=$(curl -s -X POST --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"info.isBootstrapped\",\"params\":{\"chain\":\"$BID\"}}" -H 'content-type:application/json' "$VAL_URI/ext/info" | jq -r '.result.isBootstrapped')
+  [ "$r" = "true" ] && { echo "## chain bootstrapped"; break; }; sleep 3
 done
-echo "DONE. chainId=$(cast chain-id --rpc-url "$L1_RPC" 2>/dev/null)"
+echo "DONE chainId=$(cast chain-id --rpc-url "$L1_RPC" 2>/dev/null)"

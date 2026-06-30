@@ -7,3 +7,4 @@ contracts/lib/
 # We track only foundry.toml + remappings.txt to document the build setup, plus anything we author.
 contracts/icm-contracts/
 *.log
+icm-services/
