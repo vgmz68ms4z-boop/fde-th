@@ -1,8 +1,9 @@
 # ARCHITECTURE — verified component map & decisions
 
-> Scope: **Phase 0 + Phase 1 only** (PoA L1 with one validator). Phase 2–4 contracts are noted
-> as forward-pointers, not yet detailed. All facts below were verified against the pinned source
-> in `/opt/fde/repos`, not from memory. Update as work progresses.
+> Scope: **Phases 0–2** (PoA L1 + C-Chain ERC-20 as native gas via ICTT). Phase 2 component map,
+> decisions, and as-built results live in `docs/PHASE2.md`; a summary is in *ICTT (Phase 2)* below.
+> Phase 3–4 contracts are forward-pointers. All facts verified against the pinned source in
+> `/opt/fde/repos`, not from memory. Update as work progresses.
 
 ## Pinned versions (verified)
 | Component | Version | Path / note |
@@ -71,6 +72,19 @@ Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/validator-manager/`
 - **Stale doc:** `PoAMigration.md` calls the handoff function
   `transferUnderlyingValidatorManagerOwnership`; the real contract function is
   **`transferValidatorManagerOwnership`**.
+
+## ICTT (Phase 2) — C-Chain ERC-20 → L1 native gas
+Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/`.
+- **`ERC20TokenHome`** (C-Chain) locks cash and tracks per-remote collateral; **`NativeTokenRemote`**
+  (L1) mints native via the Native Minter precompile (`0x02..01`) on incoming transfers and is
+  granted minter rights at runtime (`setEnabled`). **`TeleporterMessenger`** (fixed universal
+  address, Nick's keyless method) + **`TeleporterRegistry`** on each chain carry ICM messages; the
+  **ICM relayer** delivers + self-aggregates Warp signatures.
+- **Decisions:** cash = 18 decimals ⇒ identity scaling (`tokenMultiplier=1`); `initialReserve
+  Imbalance` = genesis native (1e26), fully collateralised, infra funded by transfer not mint
+  (reserve-sufficient — [GOTCHAS](GOTCHAS.md) G13); ewoq = C-Chain operator/cash holder (deployer
+  has no C-Chain funds); dedicated relayer key, both primary nodes tracked (G14). Built on the
+  running Phase-1 L1 — **no re-genesis**. Full rationale + addresses: `docs/PHASE2.md`.
 
 ## Build/run status
 - **Phase 0:** subnet-evm VM plugin **built** → `run/plugins/<vmID>` (66 MB ELF); contracts

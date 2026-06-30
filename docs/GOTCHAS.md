@@ -78,3 +78,39 @@
 
 ## Key/role isolation decision (P1, pending confirmation)
 - Reusing **ewoq** as the L1 deployer is risky for the precompute approach: any stray L1 tx from ewoq shifts its nonce and breaks the committed conversion address. EVM nonces are per-account-per-chain (P-chain ops don't affect them), but tooling/relayer/test txs could. **Leaning to a dedicated deployer key**, funded in genesis and set as Native-Minter admin; ewoq stays the P-chain signer. Mirrors the relayer's "exclusive key" requirement in Phase 2.
+
+## P2 — ICTT gas token (ERC-20 → native)
+
+### G12. `cast call` typed-uint output carries a `[1e..]` scientific annotation
+- **Symptom:** `bc` errors (`(standard_in) 1: syntax error`) and string compares break when reading
+  large uints, e.g. `totalSupply()(uint256)` returns `10000000000000000000000000000 [1e28]`.
+- **Cause:** foundry 1.7.1 appends a human-readable scientific suffix to decoded integers.
+- **Resolution:** strip it — take the first whitespace token (`ucall()` in `phase2/_common.sh` =
+  `cast call … | awk '{print $1}'`). `cast balance` is **not** affected (bare decimal).
+
+### G13. `initialReserveImbalance` is immutable + operator-supplied; back it conservatively
+- **Symptom:** none if done right; getting it wrong silently under/over-collateralizes the bridge,
+  and it can't be changed (constructor-only, `NativeTokenRemoteUpgradeable.sol:170`).
+- **Cause:** the contract doesn't read native supply; it trusts the number. It must cover the
+  pre-bridge native so redemptions stay solvent.
+- **Resolution:** set it to the genesis native alloc (**1e26**). Base-fee **burning only reduces**
+  circulating native, so 1e26 is an exact upper bound → the home stays fully (≥) collateralised
+  ("reserve-sufficient"). Fund all Phase-2 infra (keyless deployer, relayer L1 gas) by **plain
+  transfers from the deployer**, never `mintNativeCoin` — direct mints are unbacked
+  (`totalNativeAssetSupply = _totalMinted + initialReserveImbalance − burned`).
+
+### G14. Relayer embeds the aggregator → needs quorum on BOTH signing subnets
+- **Symptom:** risk of "failed to create signed message" / stalled delivery on a small local net.
+- **Cause:** the relayer aggregates Warp signatures itself; C→L1 messages are signed by the
+  **primary network**, L1→C by the **L1 subnet**. With equal 50/50 primary stake, connecting to
+  only one node = 50% < 67% quorum.
+- **Resolution:** `allow-private-ips: true` + `manually-tracked-peers` = **both** primary nodes
+  (capture node1's NodeID/staking-IP from its `process.json`). Confirmed at startup:
+  `Connected to sufficient stake … numConnectedPeers: 2` (primary) and `: 1` (L1 subnet).
+
+### G15. `forge create` swallows later flags wasn't needed — deploy via `cast --create`
+- For complex constructors (structs/strings) we abi-encode args and append to the artifact's
+  creation bytecode: `cast send --create "0x${bytecode}${abiArgs#0x}"` (mirrors the repo's
+  `deploy_registry.sh`). Avoids `forge create`'s cwd/recompile and the G10 variadic-flag trap.
+  Confirmed no linked libraries in ERC20TokenHome/NativeTokenRemote/ExampleERC20 (`linkReferences`
+  empty), so plain `--create` is safe.

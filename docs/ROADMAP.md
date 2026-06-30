@@ -1,7 +1,8 @@
 # ROADMAP — progress & results
 
-> Active scope: **Phase 0 + Phase 1**. Phases 2–4 are parked behind the post-Phase-1 validation
-> gate. Update with outcomes/test results as each step completes.
+> Active scope: **Phases 0–2 complete.** Phases 3–4 next. Full Phase-2 plan + adversarial review
+> + as-built results live in `docs/PHASE2.md`. Update with outcomes/test results as each step
+> completes.
 
 ## Decision log
 - PoA control model → **PoAManager wrapper** (documented PoA→PoS migration path).
@@ -34,7 +35,24 @@ Reproduce: `phase1/launch.sh` (network→subnet→track→chain→convert) → `
 - [x] P1.7 ConvertSubnetToL1 — single validator on P-chain (manager = precomputed VM addr)
 - [x] P1.8 `initializeValidatorSet` via aggregated warp message (`run/initl1`, G7c/G7d)
 - [x] P1.9 Verified — see results below
-- [ ] **GATE:** awaiting validation before Phase 2
+- [x] **GATE:** validated → proceeded to Phase 2
+
+## Phase 2 — C-Chain ERC-20 as L1 native gas token (ICTT) — ✅ COMPLETE
+
+Built on the running Phase-1 L1 (no re-genesis). Reproduce: `phase2/deploy-teleporter.sh` →
+`deploy-ictt.sh` → `start-relayer.sh` (tmux) → `register-collateralize.sh` → `verify.sh`.
+
+- [x] P2.A TeleporterMessenger (Nick's keyless method, local fixtures) + TeleporterRegistry on
+      **both** C-Chain and L1; `cast code` guard on both.
+- [x] P2.B Cash ERC-20 (ExampleERC20, 18-dec, 1e28, ewoq) + ERC20TokenHome on C-Chain;
+      NativeTokenRemote on L1; Native-Minter `setEnabled(remote)` (role Enabled).
+- [x] P2.C ICM relayer (bidirectional, tmux) — embedded aggregator reached quorum on **both**
+      signing subnets (primary network 2/2 peers; L1 subnet 1/1).
+- [x] P2.D registerWithHome (relayed L1→C) → `collateralNeeded`=1e26 → ewoq addCollateral → 0.
+- [x] P2.E **GATE passed** — fresh payee funded only by bridged cash paid its L1 gas from that
+      balance; debit == value+gasUsed·effGasPrice exactly; minted Δ == cash-locked Δ == 5e18.
+
+See `docs/PHASE2.md` → *Results* for addresses + gate output.
 
 ### Last successful run (addresses are stable across rebuilds; IDs change per run)
 - ValidatorManager `0xe69FCC9F4DAE73a660844F899f73b5948dfCAF95` (owner = PoAManager)
@@ -58,14 +76,10 @@ State-changing: `send`. Admin: `mint-native` (Native Minter precompile), `valida
 (PoAManager onlyOwner). See `tools/README.md`. Tested against the live Phase-1 L1.
 
 ## Next steps
-- **Deliverable:** flesh out `~/work/WRITEUP.md` (drafted for Phase 0/1) as later phases land.
-- **validator-admin completion flow:** scripts cover the L1-side `initiate*`; add the P-chain
-  round trip (`RegisterL1ValidatorTx`/`SetL1ValidatorWeightTx` + `complete*`) — this is the
-  Phase-3 staking machinery, reusable for PoA ops.
-- **Robustness:** `phase1/launch.sh` hardcodes the precomputed deployer-nonce addresses; if the
-  deployer key changes, recompute them. Consider deriving them in-script.
-- **Phase 2:** C-Chain ERC-20 → L1 native gas via ICTT (ERC20TokenHome ↔ NativeTokenRemote +
-  relayer); grant the NativeTokenRemote Native-Minter `enabled` rights at runtime.
-- **Phase 3:** PoA→PoS handoff (deploy NativeTokenStakingManager; `transferValidatorManager
-  Ownership` → StakingManager) + register a staked 2nd validator through the full round trip.
-- **Phase 4:** cross-chain settlement demo (payer C-Chain → payee L1 native balance).
+- **Deliverable:** keep `~/work/WRITEUP.md` current (Phase 0–2 surfaced) as later phases land.
+- **Phase 3:** PoA→PoS handoff — deploy `NativeTokenStakingManager`, `transferValidatorManager
+  Ownership(PoAManager→StakingManager)`, bring up the 2nd L1 validator and register it through the
+  full P-Chain round trip. Stake = bridged native (use `phase2/bridge.sh` to fund the staker).
+  Revisit the relayer `manually-tracked-peers`/quorum once the L1 validator set grows.
+- **Phase 4:** cross-chain settlement demo (payer C-Chain cash → distinct payee L1 native), reusing
+  the Phase-2 bridge (`phase2/bridge.sh`).

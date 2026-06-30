@@ -1,9 +1,30 @@
 # Phase 2 — C-Chain ERC-20 as the L1 native gas token (ICTT) — plan + adversarial review
 
-> Single source for Phase-2 planning (supersedes the earlier `PHASE2-PLAN.md` + `PHASE2-REVIEW.md`
-> scratch files). **Status:** designed, adversarially reviewed twice, gated behind Phase-1
-> validation. Essential (blocking) fixes folded in; operational guards from the re-review added.
-> All claims verified against pinned source in `/opt/fde/repos` (citations inline).
+> Single source for Phase-2 planning + build (supersedes the earlier `PHASE2-PLAN.md` +
+> `PHASE2-REVIEW.md` scratch files). **Status: ✅ COMPLETE & VERIFIED** — gate passed on the
+> running Phase-1 L1 (no re-genesis). Designed, adversarially reviewed twice, then built;
+> essential (blocking) fixes folded in; operational guards from the re-review added. All claims
+> verified against pinned source in `/opt/fde/repos` (citations inline).
+
+## Results (as built)
+Reproduce: `phase2/deploy-teleporter.sh` → `phase2/deploy-ictt.sh` → `phase2/start-relayer.sh`
+(tmux `relayer`) → `phase2/register-collateralize.sh` → `phase2/verify.sh`. Addresses persisted in
+`run/env.sh`; bridge with `phase2/bridge.sh <recipient> <amountWei>`.
+
+| Piece | Address / value |
+|---|---|
+| TeleporterMessenger (both chains) | `0x68D42653C8455969EDae4F89281f4b9Ed3E9080d` |
+| TeleporterRegistry — C-Chain / L1 | `0x17ab0535…3e25` / `0xe822487a…063d` |
+| Cash ERC-20 (ExampleERC20, 18-dec, supply 1e28, held by ewoq) | `0x5aa01b3b…c70e` |
+| ERC20TokenHome (C-Chain) | `0x5db9a762…43a9` |
+| NativeTokenRemote (L1, Native-Minter enabled) | `0x75997e50…63c8` |
+| `initialReserveImbalance` / collateral locked | `1e26` |
+| Relayer key (tmux `relayer`) | `0x49C98355…f3BF` |
+
+**Gate result (`phase2/verify.sh`):** fresh payee `0xf785…4730` started at 0 native; bridging 5
+cash C→L1 minted exactly 5 native; the payee then sent an L1 tx and was debited
+`value + gasUsed·effectiveGasPrice` to the wei (`1000021000000021000`). Cross-checks:
+`getTotalMinted` Δ = home cash-locked Δ = `5e18`; `getIsCollateralized() == true`.
 
 ## Goal / gate
 Make the C-Chain 18-dec "tokenized cash" ERC-20 the L1's **native gas token** via ICTT
