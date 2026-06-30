@@ -175,10 +175,17 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
      P-Chain (network-id auto-detected from the node; matches the proven `launch.sh:40,51,61`
      pattern — the prior draft omitted `--rpc-url/--allow-insecure-http` and would have hit **Fuji**).
   4. Go: construct the P-Chain ack `L1ValidatorRegistrationMessage(validationID, registered=true)`
-     → aggregate with the **primary network** (both nodes, 67% → needs both up) → deliver
+     (source chain = P-Chain blockchainID) → aggregate → deliver
      `StakingManager.completeValidatorRegistration(msgIndex)` via the **warp predicate** tx (reuse
-     initl1 delivery shape). Checkpoint complete.
+     initl1 delivery shape). Checkpoint complete. **Ack signer — confirm during build** (`registerl1
+     -ack-mode`): the production path has the **primary network** sign the P-Chain-native ack (nil
+     justification, needs both nodes for 67%) — *default*; but the pinned tests/utils path
+     (`tests/utils/validator_manager.go:1488`) instead has the **L1 subnet** self-attest with the
+     RegisterL1Validator-preimage justification. Try `primary` first, fall back to `subnet`; log the
+     result to GOTCHAS. (This resolves the prior draft's unqualified "primary network signs the ack".)
   - Bounded by the 1-day `registrationExpiry`; resumable on failure; if expired, restart cleanly.
+  - Tooling: `phase3/registerl1/` (Go, **builds + unit-tests green** against pinned modules; on-chain
+    legs wired but unverified end-to-end) + `phase3/register-validator.sh`.
 - **E. Verify** → `phase3/verify.sh`:
   - P-Chain `getCurrentValidators(SUBNET_ID)` → **2** validators incl. node1 (connected).
   - `VM.getValidator(validationID)` → Active, weight 20; node0 Active (100); `l1TotalWeight==120`.
