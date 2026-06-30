@@ -35,9 +35,12 @@ deferred and why.
    With per-node `RuntimeConfig.Process.ReuseDynamicPorts=true`, node1 keeps its **HTTP/RPC** port
    (`process_runtime.go:432-444` saves only `HTTPPortKey`). **Caveat (verified):** the **staking**
    port is *not* preserved (no save path; `SetDefaults` re-assigns `StakingPortKey:0`), so node1's
-   staking address changes and **only node1's `manually-tracked-peers` entry in `sigagg-config.json`
-   is refreshed** — node0's entry, env's `NODE_URI/L1_RPC/C_RPC`, and all contract/bridge state are
-   untouched. This replaces the plan's "biggest operational risk" with a contained, single-node op.
+   staking address changes and must be refreshed wherever it is pinned: `run/env.sh` `NODE1_STAKE`,
+   the sig-aggregator `manually-tracked-peers`, **and the relayer peer list** (the relayer also
+   reaches node1 by staking IP, so it is re-run too — *not* "no change"). node0's entries, env's
+   `NODE_URI/L1_RPC/C_RPC`, and all contract/bridge state are untouched. This replaces the plan's
+   "biggest operational risk" with a contained, single-node op. Implemented: `phase3/track-node1/`
+   (Go, verified to build + dry-run against the live network) + `phase3/track-node1.sh`.
 
 2. **Stake = bridged native (the token's 3rd role).** A dedicated staker key is funded by **bridging
    cash** via `phase2/bridge.sh`. Stake **100 native** (=weight 20 at `weightToValueFactor=5e18`).
@@ -140,10 +143,11 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
   `phase3/track-node1.sh`: `ReadNetwork` the live net dir; set node1
   `RuntimeConfig.Process.ReuseDynamicPorts=true` and `Flags["track-subnets"]=$SUBNET_ID`;
   `node.Restart(ctx)`; `node.WaitForHealthy`. **node0 untouched.** Then refresh **only node1's**
-  staking addr in `run/env.sh` (`NODE1_STAKE`) and `run/sigagg-config.json` `manually-tracked-peers`
-  (node1 entry); restart sig-aggregator (tmux) so it re-peers; relayer needs no change (RPC port
-  stable). **Gate:** L1 still producing (node0 never stopped); node1 healthy and bootstrapped on the
-  L1 chain; sigagg shows connected-stake ≥ quorum on the subnet **and** primary (both nodes).
+  staking addr in `run/env.sh` (`NODE1_STAKE`/`NODE1_URI`), the `run/sigagg-config.json`
+  `manually-tracked-peers` (both nodes), **and the relayer** (re-run `phase2/start-relayer.sh` — it
+  reaches node1 by staking IP); restart sig-aggregator + relayer (tmux) so they re-peer. **Gate:** L1
+  still producing (node0 never stopped); node1 healthy and bootstrapped on the L1 chain; sigagg +
+  relayer show connected-stake ≥ quorum on the subnet **and** primary (both nodes).
 - **A. Deploy PoS contracts** → `phase3/deploy-staking.sh` (L1, deployer `DEPLOYER_*`): verify
   artifacts + `linkReferences` (link `ValidatorMessages` at existing `LIB_ADDR` if needed — Phase-1
   G7b); `cast code` assert after each deploy; assert `VM.getChurnPeriodSeconds() <= 3600` (settings
