@@ -28,17 +28,17 @@
     "contractNativeMinterConfig": {
       "blockTimestamp": 0,
       "adminAddresses": [
-        "0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC"
+        "0x09489ada24899f74B5d9c37c348a4e5b2a6F4BC1"
       ]
     }
   },
   "alloc": {
-    "0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC": {
+    "0x09489ada24899f74B5d9c37c348a4e5b2a6F4BC1": {
       "balance": "0x52B7D2DCC80CD2E4000000"
     }
   },
   "nonce": "0x0",
-  "timestamp": "0x0",
+  "timestamp": "0x667B19F0",
   "extraData": "0x00",
   "gasLimit": "0x1312D00",
   "difficulty": "0x0",

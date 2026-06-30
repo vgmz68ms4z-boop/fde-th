@@ -42,6 +42,16 @@
 - **Cause:** a subnet chain needs a validator to finish bootstrapping and produce blocks. The validator is registered by `ConvertSubnetToL1`. But conversion records the ValidatorManager **address** (hashed into the conversion ID) — and we can't deploy the manager on the L1 before block production exists.
 - **Resolution (chosen):** **convert first against a precomputed address.** Precompute the ValidatorManager address = `compute-address(deployer, nonce 0)`, run `ConvertSubnetToL1 --manager <that address>` (registers the node as validator — no contract call yet), let the chain start producing blocks, then deploy ValidatorManager (nonce 0) + PoAManager (nonce 1) and call `initializeValidatorSet`. Only the **ValidatorManager** address needs precomputing (PoAManager is just the owner, deployed after and referenced via `initialize`). The ValidatorManager constructor takes `ICMInitializable`; pass **`Allowed` (0)** to deploy the implementation directly and `initialize()` it with **no proxy** (it only `_disableInitializers()` when passed `Disallowed`).
 
+### G7b. Library linking would shift the precomputed manager nonce
+- **Symptom:** `forge create ValidatorManager` → "Dynamic linking not supported in create command".
+- **Cause:** `ValidatorManager` links the `ValidatorMessages` library; deploying the library first would consume the deployer's nonce 0 and push the ValidatorManager off the precomputed address already committed in the conversion.
+- **Resolution:** link the ValidatorManager against the library's *precomputed* nonce-1 address (`forge create --libraries …:ValidatorMessages:<addr>`), deploy ValidatorManager at nonce 0, then deploy the library at nonce 1, then PoAManager at nonce 2. The library only needs to exist before `initializeValidatorSet` is called. Order: VM(0) → ValidatorMessages(1) → PoAManager(2).
+
+### G7c. `invalid opcode: PUSH0` on first L1 deploy (genesis timestamp pre-Durango)
+- **Symptom:** deploying any Shanghai-compiled contract fails with `error code -32000: invalid opcode: PUSH0`, even though the network is "post-Durango".
+- **Cause:** genesis `timestamp: 0x0` (1970) starts the chain in a **pre-Durango** state, and `eth_estimateGas`/`eth_call` for the first deploy run against the genesis-time ruleset (the chain is still at block 0 because subnet-evm only mints on demand). Pre-Durango, the Shanghai `PUSH0` opcode is invalid. The repo's `warp-genesis-template.json` uses a post-Durango genesis timestamp (`0x667B19F0`) for exactly this reason.
+- **Resolution:** set the genesis `timestamp` to a post-Durango value (`0x667B19F0`). Then the chain is Durango-active from block 0 and PUSH0 is valid. (Genesis is immutable → recreate the chain; deployer nonces reset per chain, so the precomputed addresses are unchanged, but the subnet must be recreated since a subnet converts only once.)
+
 ### G8. platform-cli against a local network
 - **Note:** use `--rpc-url http://127.0.0.1:<port> --key-name ewoq --allow-insecure-http` (localhost is permitted). Network ID auto-detected (88888), address HRP `custom`.
 
