@@ -21,6 +21,19 @@ TP_FIXTURES=/opt/fde/repos/icm-services/tests/utils
 
 die() { echo "error: $*" >&2; exit 1; }
 say() { echo ">> $*"; }
+need() { for v in "$@"; do [ -n "${!v:-}" ] || die "missing \$$v (run earlier phase2 steps first)"; done; }
+
+# Decode a CB58 Avalanche ID to 0x-prefixed 32-byte hex (drops the 4-byte checksum).
+cb58_to_hex() {
+  python3 - "${1#NodeID-}" <<'PY'
+import sys
+A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+s=sys.argv[1]; n=0
+for c in s: n=n*58+A.index(c)
+b=n.to_bytes((n.bit_length()+7)//8,'big'); b=b'\x00'*(len(s)-len(s.lstrip('1')))+b
+print('0x'+b[:-4].hex())
+PY
+}
 
 # Read a forge artifact's creation bytecode (0x-prefixed).
 bytecode_of() { jq -r '.bytecode.object' "$OUT/$1.sol/$1.json"; }
@@ -37,3 +50,6 @@ put_env() {
 
 # Big-int compare via bc: returns 0 (true) if $1 < $2.
 lt() { [ "$(echo "$1 < $2" | bc)" = "1" ]; }
+
+# cast call returning a uint, stripping foundry's " [1e..]" scientific annotation.
+ucall() { cast call "$@" | awk '{print $1}'; }
