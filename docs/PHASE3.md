@@ -158,8 +158,9 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
   `STAKING_MANAGER` code present and initialized (one-way op; a wrong/zero target bricks the set).
   **Post-gate:** `VM.owner()==STAKING_MANAGER`; a probe `PoAManager.initiateValidatorRegistration`
   reverts `OwnableUnauthorizedAccount`.
-- **C. Fund staker** → reuse `phase2/bridge.sh`: new staker key; bridge ~110 cash → native (100
-  stake + gas headroom). Persist `STAKER_PK/EVM`. **Gate:** staker native balance ≥ 110.
+- **C. Fund staker** → `phase3/fund-staker.sh` (wraps `phase2/bridge.sh`): new staker key; bridge
+  110 cash → native (100 stake + gas headroom). Persist `STAKER_PK/EVM`. **Gate:** staker native
+  balance ≥ stake (bridge.sh blocks until the relayer mints).
 - **D. Register node1 via staking (idempotent round trip)** → `phase3/register-validator.sh` +
   `phase3/registerl1/` (Go; checkpoints to `run/phase3-state.json`, resumable):
   1. `StakingManager.initiateValidatorRegistration{value:100e18}(node1 nodeID, blsPub,
@@ -195,11 +196,18 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
   - **node1 genuinely validating:** in the subnet validator set; L1 keeps producing; node1 is
     among the block producers.
 
+## Reproduce (as written — gate not yet run)
+`phase3/track-node1.sh` → `phase3/deploy-staking.sh` → `phase3/handoff.sh` →
+`phase3/fund-staker.sh` → `phase3/register-validator.sh` → `phase3/verify.sh`. All step scripts are
+written and syntax/read-only-validated against the live chain (`tup` tuple decode, churn/owner/
+validator queries); the mutating steps run during the build go-ahead.
+
 ## Files
-- **New:** `phase3/{track-node1,deploy-staking,handoff,register-validator,verify}.sh`,
+- **New:** `phase3/{track-node1,deploy-staking,handoff,fund-staker,register-validator,verify}.sh`,
   `phase3/track-node1/` (Go, per-node restart via tmpnet lib), `phase3/registerl1/` (Go, warp round
   trip — ports `validator_manager.go`/`chain.go`, reuses initl1 predicate/aggregate/waitMined),
-  `phase3/_common.sh` (sources `phase2/_common.sh`), `run/phase3-state.json` (round-trip checkpoint).
+  `phase3/_common.sh` (sources `phase2/_common.sh`; adds `pchain`/`tup`/staking settings),
+  `run/phase3-state.json` (round-trip checkpoint).
 - **Modify:** `run/env.sh` (STAKING_MANAGER/REWARD_CALC/STAKER_*/VALIDATION_ID_NODE1; **only**
   NODE1_STAKE refreshed — node0 + RPCs unchanged), `run/sigagg-config.json` (node1 peer refreshed +
   added as primary peer), `docs/*`, `WRITEUP.md`.
