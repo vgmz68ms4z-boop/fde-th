@@ -36,9 +36,22 @@ Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/validator-manager/`
    `transferValidatorManagerOwnership(stakingManager)` call (the repo's documented migration path,
    `PoAMigration.md`). Tradeoff: one extra contract vs direct EOA ownership.
 2. **ValidatorManager deployed directly, post-launch (no proxy).** The PoA→PoS handoff is an
-   *ownership transfer*, not a contract upgrade, so a proxy is unnecessary. We deploy the
-   implementation after the L1 is up, capture its address, and reference it in `ConvertSubnetToL1`.
-   Tradeoff: not upgradeable — acceptable for this build; revisit for production.
+   *ownership transfer*, not a contract upgrade, so a proxy is unnecessary. Verified: the
+   `ValidatorManager` constructor takes `ICMInitializable` and only calls `_disableInitializers()`
+   when passed `Disallowed` — so passing **`Allowed` (0)** lets us `initialize()` the
+   directly-deployed implementation with no proxy. Tradeoff: not upgradeable — acceptable here.
+   - **Convert-first / precompute (resolves a bootstrap deadlock):** an L1 chain won't produce
+     blocks until it has a validator (registered by `ConvertSubnetToL1`), but conversion commits
+     the ValidatorManager **address** into the conversion ID. So we **precompute** the
+     ValidatorManager address = `compute-address(deployer, nonce 0)`, convert against it, let
+     blocks start, then deploy ValidatorManager (nonce 0) + PoAManager (nonce 1) and
+     `initializeValidatorSet`. Only the ValidatorManager address is committed — the PoAManager is
+     just the owner, deployed after and wired via `initialize`. See [GOTCHAS](GOTCHAS.md) G7.
+6. **Dedicated L1 deployer key (pending confirmation).** Use a fresh key (not ewoq) for L1 EVM
+   deploys so contract addresses are deterministic (nonce 0) and isolated from the P-chain signer
+   and the Phase-2 relayer key. Fund it in genesis and make it the Native-Minter admin. EVM nonces
+   are per-account-per-chain (P-chain ops don't affect them); the risk reusing ewoq is a stray L1
+   tx shifting the nonce and breaking the committed conversion address.
 3. **Relayer + signature-aggregator run as the prebuilt binaries in tmux** (per the working
    agreement's tmux rule), not docker.
 4. **Native Minter + Warp precompiles are baked into L1 genesis now** (genesis is immutable).

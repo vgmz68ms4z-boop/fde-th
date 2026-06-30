@@ -16,6 +16,7 @@ Project context and the four-phase plan live in `~/work/docs/NOTES.md` (a **stat
   - `ARCHITECTURE.md` — verified component/version map and design decisions.
   - `ROADMAP.md` — detailed roadmap, progress, outcomes, and test results.
   - `REQUIREMENTS.md` — detailed requirements + done-when for each development phase.
+  - `GOTCHAS.md` — non-obvious issues hit and how they were resolved (symptom → cause → fix).
   - Read project docs from `~/work/docs` as the working reference.
 - **`WRITEUP.md` deliverable lives at `~/work/WRITEUP.md`** (not `docs/`), per the brief's
   required submission path (`~/README-TASK.md` → Deliverables). Decisions/tradeoffs are drafted

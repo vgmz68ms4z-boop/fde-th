@@ -18,16 +18,20 @@
 - [~] **P0.5** Scoped docs created (ARCHITECTURE/REQUIREMENTS/ROADMAP).
 
 ## Phase 1 — PoA L1, one validator
-- [ ] P1.1 Local network up (tmux); node URI / NodeID / BLS PoP captured
-- [ ] P1.2 L1 genesis authored
-- [ ] P1.3 Subnet created (platform-cli)
-- [ ] P1.4 Node tracks subnet
-- [ ] P1.5 L1 chain created; blocks producing
-- [ ] P1.6 ValidatorManager + PoAManager deployed & initialized
+- [x] P1.1 Local network up; node `NodeID-A56fBtJDemCe9Sqi2HjXyjpFgZACPT2at`; BLS PoP captured
+- [x] P1.2 L1 genesis authored (`phase1/genesis.json`; warp blockTimestamp fixed — see [GOTCHAS](GOTCHAS.md) G6)
+- [x] P1.3 Subnet created → `sKdSqRgiH6ZsQjCTMHaC3NGyDVgf3EBZHd7QexB27E3kj1iVx`
+- [x] P1.4 Node tracks subnet (manual `track-subnets` + restart — G5)
+- [~] P1.5 L1 chain created → `2VWSj2M6EYpwDc1r6xCSWQEmkbovpdhMiSue1SmvZNp3jLxyzP`; genesis valid, **bootstrapping (no blocks yet)** — blocked on validator (G7). Dead chain `Kq9yhk…` from the bad-genesis attempt lingers on the subnet.
+- [ ] P1.6 Deploy ValidatorManager + PoAManager & initialize (convert-first / precompute approach — G7)
 - [ ] P1.7 ConvertSubnetToL1 — single validator registered on P-chain
 - [ ] P1.8 initializeValidatorSet on-chain (warp message via signature-aggregator)
 - [ ] P1.9 Verification: blocks + one validator (P-chain & contract) + admin control demo
 - [ ] **GATE:** validate before Phase 2
+
+### Open decisions before resuming chain actions
+- **Dedicated deployer key** (leaning yes): fund in genesis + set as Native-Minter admin; ewoq stays P-chain signer. Requires regenerating genesis + a clean chain. See [GOTCHAS](GOTCHAS.md) "Key/role isolation".
+- Whether to tear down and rebuild the network/subnet/chain cleanly (recommended, given the dead chain + genesis change) vs. add another chain to the existing subnet.
 
 ## Phases 2–4 — parked (pending validation gate)
 - Phase 2: C-Chain ERC-20 → L1 native gas via ICTT (ERC20TokenHome ↔ NativeTokenRemote + relayer).
