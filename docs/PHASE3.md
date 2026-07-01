@@ -1,6 +1,30 @@
 # Phase 3 — convert PoA → PoS and add a staked validator (plan)
 
-> Working doc for Phase 3 (mirrors `docs/PHASE2.md`). **Status: PLANNED — not yet built.**
+> **Status: ✅ COMPLETE & VERIFIED** (executed on the live L1 2026-07-01). `phase3/verify.sh` passes
+> all checks. See **Results** below; the plan/design detail follows.
+
+## Results (as built)
+Reproduce: `phase3/track-node1.sh` → `phase3/deploy-staking.sh` → `phase3/handoff.sh` →
+`phase3/fund-staker.sh` → `phase3/register-validator.sh` → `phase3/verify.sh`.
+
+| Piece | Value |
+|---|---|
+| NativeTokenStakingManager (L1) | `0xc85A0d0eD8d2c0bef4ada91ff1E6169CE0a33627` |
+| ExampleRewardCalculator(100) | `0xf4b58B1df835061ad0C35FB8A435B16971d35fC6` |
+| Staker (funded by bridging 110 cash→native) | `0xA3A428dAa1A0AF2A22fC5a70B9C216481627928b` |
+| node1 validationID | `2KWyXbbYTA9X4Sq23EJvXdGyRkeEyAFDZ9qnnPn3qe2oaEmXa1` |
+
+**Gate (`phase3/verify.sh`):** P-Chain `getCurrentValidators` = **2** (node0 w100, **node1 w20**);
+`ValidatorManager.owner == StakingManager`; node1 **Active** (w20), node0 Active (w100),
+`l1TotalWeight == 120`; node1 PoS-owner = staker (≠0, via staking) while node0 = 0 (PoA-origin);
+PoAManager path reverts (handoff proven); L1 produces a block on demand and node1 stays in sync.
+Leg B confirmed **`-ack-mode subnet`** is correct (the ack verified against the L1 subnet set).
+**Live findings folded in:** G16 (ack signer), **G17** (proposerVM PChainHeight lag on the idle
+P-Chain — advanced height via throwaway `subnet create` txs before the RegisterL1ValidatorTx).
+
+---
+
+> Working doc for Phase 3 (mirrors `docs/PHASE2.md`). Originally **PLANNED**;
 > Designed under a **production-operations lens** (zero-downtime to the running set, governable
 > handoff, retry-safe orchestration, no test-key/SPOF reliance as load-bearing), then adversarially
 > reviewed against pinned source in `/opt/fde/repos`. Contract source lives under

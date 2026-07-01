@@ -75,11 +75,21 @@ Manual terminal toolkit for operating/observing the chain (bash + cast/curl/jq, 
 State-changing: `send`. Admin: `mint-native` (Native Minter precompile), `validator-admin`
 (PoAManager onlyOwner). See `tools/README.md`. Tested against the live Phase-1 L1.
 
+## Phase 3 — ✅ COMPLETE & VERIFIED (2026-07-01)
+PoA→PoS handoff + 2nd validator via the staking flow. Deployed `NativeTokenStakingManager`
+(`0xc85A…3627`) + `ExampleRewardCalculator(100)`; `transferValidatorManagerOwnership(→StakingManager)`
+(irreversible, gated); funded a staker by bridging 110 cash→native; registered **node1** through the
+full L1↔P round trip (`initiateValidatorRegistration{100e18}` → subnet-signed RegisterL1Validator →
+`platform l1 register-validator` → subnet-signed `L1ValidatorRegistration(registered=true)` →
+`completeValidatorRegistration`). **Result:** node1 Active in P-Chain (w20) **and** the
+ValidatorManager, via staking not conversion; `l1TotalWeight=120`; handoff proven. Details +
+addresses in `docs/PHASE3.md`; scripts in `phase3/`. Key gotchas: G16 (ack signed by L1 subnet, not
+primary), G17 (proposerVM PChainHeight lag on the idle P-Chain → advance height before the register tx).
+Single-node restart (`phase3/track-node1/`) added node1 to the subnet without bouncing node0.
+
 ## Next steps
-- **Deliverable:** keep `~/work/WRITEUP.md` current (Phase 0–2 surfaced) as later phases land.
-- **Phase 3:** PoA→PoS handoff — deploy `NativeTokenStakingManager`, `transferValidatorManager
-  Ownership(PoAManager→StakingManager)`, bring up the 2nd L1 validator and register it through the
-  full P-Chain round trip. Stake = bridged native (use `phase2/bridge.sh` to fund the staker).
-  Revisit the relayer `manually-tracked-peers`/quorum once the L1 validator set grows.
+- **Deliverable:** update `~/work/WRITEUP.md` with Phase 3 (handoff + round trip) before submission.
 - **Phase 4:** cross-chain settlement demo (payer C-Chain cash → distinct payee L1 native), reusing
   the Phase-2 bridge (`phase2/bridge.sh`).
+- **Cleanup:** two throwaway subnets (`PrjQ…`, `LyFv…`) were created to advance the P-Chain height
+  (G17) — harmless artifacts on the local P-Chain, no validators/chains attached.
