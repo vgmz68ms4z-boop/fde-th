@@ -130,7 +130,7 @@ sequenceDiagram
     Staker->>Staker: 110 cash bridged in; stake 100 native
 
     Note over Staker,P: C. Register round trip (Warp, both directions)
-    Staker->>Stk: initiateValidatorRegistration{value: 100e18}
+    Staker->>Stk: initiateValidatorRegistration (stake 100e18 as msg.value)
     Stk-->>SA: emit RegisterL1Validator (Warp msg)
     SA->>SA: aggregate BLS (L1 subnet set — node0 = 100/120 ≥ 67%)
     SA->>P: RegisterL1ValidatorTx  (submit via platform-cli, ewoq pays balance)
