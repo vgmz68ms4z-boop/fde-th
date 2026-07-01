@@ -1,7 +1,7 @@
-# REQUIREMENTS — Phase 0 & Phase 1
+# REQUIREMENTS — per-phase requirements & done-when
 
-> Phases 0–2 done. Phase 2 detail (plan + review + results) is in `docs/PHASE2.md`. Phases 3–4
-> next. Source of truth for the goal: `~/README-TASK.md`.
+> Phases 0–3 done; Phase 4 next. Per-phase detail (plan + review + results) is in `docs/PHASE2.md`
+> and `docs/PHASE3.md`. Source of truth for the goal: `~/README-TASK.md`.
 
 ## Phase 0 — Prerequisites & fixes
 
@@ -44,3 +44,39 @@ with the admin key demonstrably controlling the validator set (via the validator
 | P2.4 | ICM relayer running (tmux), bidirectional | quorum on both signing subnets; both listeners up | ✅ |
 | P2.5 | Remote registered + fully collateralized | home `collateralNeeded` 1e26 → 0 after addCollateral | ✅ |
 | P2.6 | **Gate** | fresh payee funded only by bridge pays L1 gas from it; debit == value+gasUsed·effGasPrice; minted Δ == cash-locked Δ; collateralized | ✅ |
+
+## Phase 3 — Convert PoA → PoS and add a staked validator — ✅ COMPLETE
+
+**Outcome (from brief):** a second validator active in **both** P-chain state and the L1 validator
+set, and it got there via the **staking flow — not the conversion tx**; validator-set control moved
+from the admin key to a StakingManager whose stake is the L1's native token. Detail: `docs/PHASE3.md`.
+
+| ID | Requirement | Done-when | Status |
+|----|-------------|-----------|--------|
+| P3.1 | 2nd node tracks the L1 subnet (no disruption to node0) | node1 restarted onto the subnet via the tmpnet library (node0 never bounced); node1 healthy + synced on the L1 chain; L1 still producing | ✅ |
+| P3.2 | StakingManager deployed + initialized (stake = native) | `NativeTokenStakingManager` + `ExampleRewardCalculator` deployed; `initialize` succeeds (`settings.manager == ValidatorManager`); `getChurnPeriodSeconds() ≤ minStakeDuration` asserted | ✅ |
+| P3.3 | Validator-set control handed off PoA → PoS | `PoAManager.transferValidatorManagerOwnership(StakingManager)` → `ValidatorManager.owner == StakingManager`; the admin/PoAManager path now reverts (one-way, gated pre/post) | ✅ |
+| P3.4 | Staker funded with **bridged native** | a dedicated staker key funded by bridging cash→native (`phase2/bridge.sh`); balance ≥ stake | ✅ |
+| P3.5 | node1 registered through the full P-chain round trip | `initiateValidatorRegistration{value}` → subnet-signed `RegisterL1Validator` → `platform l1 register-validator` (`RegisterL1ValidatorTx`) → subnet-signed `L1ValidatorRegistration(registered=true)` → `completeValidatorRegistration` | ✅ |
+| P3.6 | **Gate / Verification** | (a) P-chain `getCurrentValidators` = 2 incl. node1; (b) `getValidator` node1 Active (w20) + node0 Active (w100), `l1TotalWeight = 120`; (c) node1's StakingManager PoS-owner ≠ 0 (came via staking) while node0's == 0 (PoA-origin); (d) handoff proven (PoAManager path reverts); (e) L1 produces a block on demand and node1 stays in sync | ✅ |
+
+**Gate:** After P3.6, stop and validate before Phase 4. ✅ validated → Phase 4.
+
+## Phase 4 — Settle a cross-chain payment
+
+**Outcome (from brief):** a payer's account on the **C-Chain** pays a **different** account on the
+**L1** — tokenized cash leaves the payer's C-Chain balance and arrives as the payee's **spendable
+native** balance on the L1. **Done when:** balances on **both chains** prove the payment, end to end.
+Reuses the Phase-2 ICTT bridge (no new contracts, no re-genesis); full collateralization (P2.5) keeps
+the payee's native fully backed. See `docs/PHASE2.md` → *Cross-phase fit*.
+
+| ID | Requirement | Done-when |
+|----|-------------|-----------|
+| P4.1 | Distinct **payer** on the C-Chain, holding cash | a dedicated payer account (payer ≠ payee; ideally ≠ the `ewoq` treasury) funded with cash from the treasury; payer signs with its own key |
+| P4.2 | Distinct **payee** on the L1 | a fresh L1 account (payer ≠ payee) starting at 0 native |
+| P4.3 | Settlement executed (cash → native, C→L1) | payer sends cash via `ERC20TokenHome` (its own key); relayer delivers; `NativeTokenRemote` mints native to the payee (reuse `phase2/bridge.sh <payee> <amountWei>`, signed by the payer) |
+| P4.4 | Payee's native is **spendable** | payee sends an L1 tx that pays gas from the bridged native (demonstrates it's real, usable native) |
+| P4.5 | **Verification / Gate** | balances on **both** chains prove it: payer C-Chain cash Δ == −amount **and** payee L1 native Δ == +amount; bridge cross-checks (home cash-locked Δ == remote `getTotalMinted` Δ == amount); `getIsCollateralized()` still true |
+
+**Gate:** After P4.5 the four-phase build is complete — capture the settlement (payer→payee, both
+balances) in the `WRITEUP.md` runbook.
