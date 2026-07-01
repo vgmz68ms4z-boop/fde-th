@@ -1,11 +1,11 @@
 # WRITEUP — PoA L1 with a C-Chain ERC-20 as the future gas/stake token
 
-> Status: **Phases 0–3 complete** (PoA L1 → C-Chain ERC-20 as the native gas token via ICTT →
-> PoA➜PoS handoff + a 2nd validator staked through the P-Chain round trip). Phase 4 (cross-chain
-> settlement) next — this writeup grows as it lands. Detail in `docs/` (`ARCHITECTURE.md`,
-> `ROADMAP.md`, `GOTCHAS.md`, `REQUIREMENTS.md`, and `PHASE2.md`/`PHASE3.md` for the full per-phase
-> plan + adversarial review + as-built results); scripts in `phase1/`–`phase3/`; operator tooling
-> in `tools/`.
+> Status: **Phases 0–4 complete** — the full build (PoA L1 → C-Chain ERC-20 as the native gas token
+> via ICTT → PoA➜PoS handoff + a 2nd validator staked through the P-Chain round trip → cross-chain
+> settlement both ways). Detail in `docs/` (`ARCHITECTURE.md`, `ROADMAP.md`, `GOTCHAS.md`,
+> `REQUIREMENTS.md`, `PHASE2.md`/`PHASE3.md` for full per-phase plans + reviews + as-built results,
+> and `PROD-REFLECTION.md` for the production-hardening analysis); scripts in `phase1/`–`phase4/`;
+> operator tooling in `tools/`.
 
 ## What was built
 A local Avalanche network (avalanchego `tmpnet`) with a **subnet-EVM L1** (chainId 99001) running
@@ -73,6 +73,23 @@ P-Chain round trip — not the conversion tx.
 - **node1 genuinely validates** — before registering it was made to *track* the subnet via a
   **single-node restart** (`phase3/track-node1/`, using the tmpnet library) that never bounces node0
   (the sole subnet signer for both Warp legs) and preserves its RPC port.
+
+### Phase 4 — settle a cross-chain payment (both ways)
+The three token roles come together: the ERC-20 moves as a **settlement instrument**. A distinct
+**payer** on the C-Chain pays a distinct **payee** on the L1, and the demo goes **both directions**:
+- **Forward (C→L1):** payer `approve`s + `ERC20TokenHome.send`s **10 cash**; the relayer delivers and
+  `NativeTokenRemote` mints **10 native** to the payee — who started at **0** (funded only by the
+  bridge). The payee's native is genuinely **spendable**: it pays its own L1 gas in the next step.
+- **Return (L1→C):** the payee `NativeTokenRemote.send{value: 4}`s back; the relayer delivers and
+  `ERC20TokenHome` **releases 4 cash** to the payer. **Initial (10) > return (4)** so the payee keeps
+  enough native to fund the return *and* its gas — this leg exercises native→cash **redemption**, the
+  reverse of the peg.
+- **Proof (both chains, before/after):** payer C-Chain cash net **−6**, payee L1 native **≈ +6**
+  (minus gas), home cash-locked **+6** (net collateral backing the payee's native), remote
+  `getTotalMinted` +10 (gross — burns aren't subtracted), still fully collateralized.
+- `phase4/verify.sh` provisions **fresh** payer/payee each run and prints wallet addresses + balances
+  on both chains before/after each leg, so it's **re-runnable** (verified over 3 consecutive runs);
+  `phase4/settle.sh` is a reusable one-way primitive.
 
 ## Key decisions & tradeoffs
 - **PoAManager wrapper** (vs. admin EOA owning the manager directly): it's the repo's documented
@@ -144,9 +161,15 @@ P-Chain the `RegisterL1ValidatorTx` first failed Warp verification because the p
 proposerVM P-Chain height lagged below the conversion height (empty validator set); advancing the
 P-Chain a few blocks fixed it (`docs/GOTCHAS.md` G17).
 
-**Not yet:** Phase 4 (cross-chain settlement). Also, `tools/validator-admin.sh` performs only the
-L1-side `initiate*` of validator ops; completing them needs the P-chain round trip (now available in
-`phase3/`).
+**Works (verified — `phase4/verify.sh`, repeatable):** a cross-chain settlement, both ways. A fresh
+payer (C-Chain) pays a fresh payee (L1) 10 cash→native; the payee (starting at 0, funded only by the
+bridge) then pays 4 native→cash back to the payer, covering its own L1 gas from the bridged native.
+Both-chain balances prove it (payer −6 cash, payee ≈+6 native, home cash-locked +6, collateralized);
+re-running provisions new accounts and settles again.
+
+**Caveat:** `tools/validator-admin.sh` performs only the L1-side `initiate*` of validator ops;
+completing them needs the P-chain round trip (now available in `phase3/`). Production-hardening gaps
+(custody, governance, rewards-vs-peg, HA, audits) are catalogued in `docs/PROD-REFLECTION.md`.
 
 ## Runbook (reproduce Phase 1)
 Prereqs (Phase 0, one-time): subnet-evm plugin built into `run/plugins/<vmID>`; contracts compiled
@@ -197,9 +220,22 @@ bash phase3/verify.sh             # GATE: node1 Active in P-Chain AND ValidatorM
 node1's BLS/PoP are read live from `info.getNodeID`; state checkpoints to `run/phase3-state.json`.
 Full design + adversarial review + as-built results: `docs/PHASE3.md`.
 
+## Runbook (reproduce Phase 4 — on the running L1, relayer up)
+```bash
+cd ~/work
+bash phase4/verify.sh          # fresh payer/payee; forward 10 cash->native then return 4 native->cash;
+                               # prints wallet addresses + both-chain balances before/after; asserts the gate.
+# reusable one-way settlements between explicit accounts:
+bash phase4/settle.sh forward <payer_pk> <payee_l1_addr> <amountWei>   # C-Chain cash -> L1 native
+bash phase4/settle.sh return  <payee_pk> <payer_c_addr>  <amountWei>   # L1 native -> C-Chain cash
+```
+Amounts overridable via `P4_INITIAL`/`P4_RETURN`. Requires the Phase-2 relayer (tmux `relayer`) up.
+
 ## Next steps
-- **Phase 4 (settlement):** payer on C-Chain pays a *distinct* payee on the L1, reusing the Phase-2
-  bridge end to end (`phase2/bridge.sh <payee> <amount>`) — the machinery is already in place.
+- **Production hardening:** the full analysis — from the C‑P‑X launch through Phase 3 — is in
+  `docs/PROD-REFLECTION.md` (custody/keys → HSM/multisig, remove the trusted genesis pre-mint,
+  resolve rewards-vs-peg, governance-owned upgradeable manager, HA relayers, audits), with a
+  P0/P1/P2 backlog.
 - **Hardening (from Phase 3):** own the ValidatorManager via a timelock/multisig (not a bare
   StakingManager) so the set stays governable; ramp node1 to voting parity via delegation; exercise
   the reward/uptime path (validator removal + reward accrual). See `docs/PHASE3.md`.

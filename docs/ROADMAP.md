@@ -87,9 +87,17 @@ addresses in `docs/PHASE3.md`; scripts in `phase3/`. Key gotchas: G16 (ack signe
 primary), G17 (proposerVM PChainHeight lag on the idle P-Chain → advance height before the register tx).
 Single-node restart (`phase3/track-node1/`) added node1 to the subnet without bouncing node0.
 
-## Next steps
-- **Deliverable:** update `~/work/WRITEUP.md` with Phase 3 (handoff + round trip) before submission.
-- **Phase 4:** cross-chain settlement demo (payer C-Chain cash → distinct payee L1 native), reusing
-  the Phase-2 bridge (`phase2/bridge.sh`).
+## Phase 4 — ✅ COMPLETE & VERIFIED (2026-07-01)
+Cross-chain settlement, **both directions**, over the Phase-2 ICTT bridge (no new contracts). A fresh
+payer (C-Chain) pays a fresh payee (L1) — 10 cash → 10 native (forward) — then the payee pays 4 native
+→ 4 cash back to the payer (return; INITIAL>RETURN so the payee can afford it + its own L1 gas). Both
+balances proven on both chains before/after; net: payer −6 cash, payee ≈+6 native, home cash-locked
++6, still collateralized. **Repeatable** — `phase4/verify.sh` provisions fresh accounts each run
+(verified over 3 consecutive runs); `phase4/settle.sh` is a reusable one-way primitive. The required
+direction (C→L1) plus a return leg that also exercises redemption solvency.
+
+## Status: all four phases complete
+- **Deliverable:** `~/work/WRITEUP.md` updated through Phase 4 (+ `docs/PROD-REFLECTION.md` for the
+  production-hardening analysis).
 - **Cleanup:** two throwaway subnets (`PrjQ…`, `LyFv…`) were created to advance the P-Chain height
   (G17) — harmless artifacts on the local P-Chain, no validators/chains attached.

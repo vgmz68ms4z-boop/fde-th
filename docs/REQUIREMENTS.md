@@ -1,7 +1,8 @@
 # REQUIREMENTS — per-phase requirements & done-when
 
-> Phases 0–3 done; Phase 4 next. Per-phase detail (plan + review + results) is in `docs/PHASE2.md`
-> and `docs/PHASE3.md`. Source of truth for the goal: `~/README-TASK.md`.
+> **Phases 0–4 complete** — the four-phase build is done. Per-phase detail (plan + review + results)
+> is in `docs/PHASE2.md` and `docs/PHASE3.md`; Phase 4 scripts in `phase4/`. Source of truth for the
+> goal: `~/README-TASK.md`.
 
 ## Phase 0 — Prerequisites & fixes
 
@@ -62,21 +63,24 @@ from the admin key to a StakingManager whose stake is the L1's native token. Det
 
 **Gate:** After P3.6, stop and validate before Phase 4. ✅ validated → Phase 4.
 
-## Phase 4 — Settle a cross-chain payment
+## Phase 4 — Settle a cross-chain payment — ✅ COMPLETE
 
 **Outcome (from brief):** a payer's account on the **C-Chain** pays a **different** account on the
 **L1** — tokenized cash leaves the payer's C-Chain balance and arrives as the payee's **spendable
 native** balance on the L1. **Done when:** balances on **both chains** prove the payment, end to end.
-Reuses the Phase-2 ICTT bridge (no new contracts, no re-genesis); full collateralization (P2.5) keeps
-the payee's native fully backed. See `docs/PHASE2.md` → *Cross-phase fit*.
+Implemented over the Phase-2 ICTT bridge (no new contracts, no re-genesis); demonstrated **both
+directions** — the required forward payment **and** a smaller return (L1 native → C-Chain cash), which
+also exercises redemption solvency. Scripts: `phase4/{verify,settle}.sh`; repeatable (fresh accounts
+per run — verified over 3 consecutive runs).
 
-| ID | Requirement | Done-when |
-|----|-------------|-----------|
-| P4.1 | Distinct **payer** on the C-Chain, holding cash | a dedicated payer account (payer ≠ payee; ideally ≠ the `ewoq` treasury) funded with cash from the treasury; payer signs with its own key |
-| P4.2 | Distinct **payee** on the L1 | a fresh L1 account (payer ≠ payee) starting at 0 native |
-| P4.3 | Settlement executed (cash → native, C→L1) | payer sends cash via `ERC20TokenHome` (its own key); relayer delivers; `NativeTokenRemote` mints native to the payee (reuse `phase2/bridge.sh <payee> <amountWei>`, signed by the payer) |
-| P4.4 | Payee's native is **spendable** | payee sends an L1 tx that pays gas from the bridged native (demonstrates it's real, usable native) |
-| P4.5 | **Verification / Gate** | balances on **both** chains prove it: payer C-Chain cash Δ == −amount **and** payee L1 native Δ == +amount; bridge cross-checks (home cash-locked Δ == remote `getTotalMinted` Δ == amount); `getIsCollateralized()` still true |
+| ID | Requirement | Done-when | Status |
+|----|-------------|-----------|--------|
+| P4.1 | Distinct **payer** on the C-Chain, holding cash | dedicated payer account (≠ payee, ≠ `ewoq`) funded with cash + C-Chain gas from ewoq; signs with its own key | ✅ |
+| P4.2 | Distinct **payee** on the L1 | fresh L1 account (≠ payer) starting at 0 native | ✅ |
+| P4.3 | Forward settlement (cash → native, C→L1) | payer's own key: `approve` + `ERC20TokenHome.send` → relayer → `NativeTokenRemote` mints native to the payee | ✅ |
+| P4.4 | Payee's native is **spendable** | payee sends the return tx, paying its own L1 gas from the bridged native | ✅ |
+| P4.5 | Return settlement (native → cash, L1→C), smaller | `NativeTokenRemote.send{value:RETURN}` (payee's key) → relayer → `ERC20TokenHome` releases cash to the payer; INITIAL > RETURN so the payee can afford it + gas | ✅ |
+| P4.6 | **Gate** | balances on **both** chains: payer cash net = −(INITIAL−RETURN) **and** payee native ≈ INITIAL−RETURN (>0, minus gas); home cash-locked Δ = INITIAL−RETURN (net collateral backing the payee's native); `getTotalMinted` Δ = INITIAL (gross forward mint — burns aren't subtracted); `getIsCollateralized()` still true | ✅ |
 
-**Gate:** After P4.5 the four-phase build is complete — capture the settlement (payer→payee, both
-balances) in the `WRITEUP.md` runbook.
+**Gate:** ✅ passed → the **four-phase build is complete**. The both-ways settlement (wallets + both
+balances, before/after) is captured in the `WRITEUP.md` runbook.
