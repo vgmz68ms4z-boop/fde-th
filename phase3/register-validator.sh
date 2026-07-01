@@ -50,15 +50,23 @@ SIGNED=$(printf '%s\n' "$OUT" | sed -n 's/^SIGNED_REGISTER_MESSAGE=//p')
 [ -n "$SIGNED" ] || die "leg A produced no SIGNED_REGISTER_MESSAGE"
 
 # --- P-Chain: RegisterL1ValidatorTx (ewoq pays the validator balance) ---
-say "P-Chain: register-validator (--rpc-url $NODE_URI, local network auto-detected)"
-"$PLATFORM" l1 register-validator --message "$SIGNED" --pop "$NODE1_POP" --balance 1 \
-  --rpc-url "$NODE_URI" --key-name ewoq --allow-insecure-http
+# Idempotency: skip if node1 is already a P-Chain validator (a prior run issued it). NOTE: on an
+# idle P-Chain the tx can fail warp verification ("NumFilteredValidators (0)") because the preferred
+# block's proposerVM PChainHeight lags below the conversion height — advance a few P-Chain blocks
+# (e.g. `platform subnet create`) so the tip references the height where the L1 set is populated.
+if curl -s -X POST --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"platform.getCurrentValidators\",\"params\":{\"subnetID\":\"$SUBNET_ID\"}}" -H 'content-type:application/json' "$NODE_URI/ext/bc/P" | jq -e --arg n "$NODE1_ID" '.result.validators[]|select(.nodeID==$n)' >/dev/null; then
+  say "node1 already a P-Chain validator — skipping RegisterL1ValidatorTx"
+else
+  say "P-Chain: register-validator (--rpc-url $NODE_URI, local network auto-detected)"
+  "$PLATFORM" l1 register-validator --message "$SIGNED" --pop "$NODE1_POP" --balance 1 \
+    --rpc-url "$NODE_URI" --key-name ewoq --allow-insecure-http
+fi
 
 # --- leg B: complete on the L1 with the P-Chain ack ---
 say "leg B: completeValidatorRegistration (ack-mode=$ACK_MODE)"
 "$BIN" -mode complete -state "$STATE" \
   -l1-rpc "$L1_RPC" -key "$STAKER_PK" -staking-manager "$STAKING_MANAGER" -vm "$VM_ADDR" \
-  -node-id "$NODE1_ID" -subnet-id "$SUBNET_ID" -ack-mode "$ACK_MODE"
+  -node-id "$NODE1_ID" -bls-pub "$NODE1_BLS_PUB" -subnet-id "$SUBNET_ID" -ack-mode "$ACK_MODE"
 
 VALIDATION_ID_NODE1=$(jq -r '.validationID' "$STATE")
 put_env VALIDATION_ID_NODE1 "$VALIDATION_ID_NODE1"

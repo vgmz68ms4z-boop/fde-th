@@ -129,3 +129,19 @@
   the default). node0 alone (weight 100 of 120 ≥ 67%) satisfies the L1-subnet quorum, so the ack does
   NOT need both nodes. Corrected an earlier wrong assumption that the ack needed 67% of the primary
   network.
+
+### G17. RegisterL1ValidatorTx rejected on an idle P-Chain — proposerVM PChainHeight lag
+- **Symptom:** `platform l1 register-validator` → `failed verifying warp messages: unknown validator:
+  NumIndices (0) >= NumFilteredValidators (0)`, even though the sig-aggregator signed the message
+  fine (node0, weight 100/100) and `getCurrentValidators`/`getValidatorsAt(latest)` show node0.
+- **Cause:** the P-Chain verifies a tx's warp message against the validator set at the *preferred
+  block's* proposerVM `PChainHeight` (`platformvm/block/executor/manager.go` → `GetMinimumHeight`),
+  NOT the tip. The L1's initial validator (node0) only exists from the conversion height (here P-Chain
+  height 3); on a near-idle P-Chain the preferred block was built against an earlier height where the
+  L1 set is still empty → `len(vdrs)=0`. (`getValidatorsAt` per height confirmed: empty at 0-2,
+  node0 at 3.)
+- **Resolution:** advance the P-Chain a few blocks past the conversion height so the preferred block
+  references a populated height — issue benign P-Chain txs (`platform subnet create` ×2 took height
+  3→5). Then the register tx verifies. The icm-contracts e2e suite does the analogous
+  `AdvanceProposerVM`/`PChainProposerVMWorkaround` (issue L1 txs + sleep) for the same reason. Also
+  confirmed the ack (leg B) is subnet-signed (G16) and completed without extra advancement.

@@ -53,10 +53,15 @@ if [ -n "${POA_ADDR:-}" ] && [ -n "${DEPLOYER_EVM:-}" ]; then
   fi
 fi
 
-echo "== L1 still producing =="
-b1=$(cast block-number --rpc-url "$L1_RPC"); sleep 3; b2=$(cast block-number --rpc-url "$L1_RPC")
-echo "  block $b1 -> $b2"
-check "L1 block height advanced" "[ '$b2' -gt '$b1' ]"
+echo "== L1 still producing + node1 in sync =="
+# subnet-evm produces blocks on demand, so drive one tx to prove liveness under the new set.
+b1=$(cast block-number --rpc-url "$L1_RPC")
+cast send --rpc-url "$L1_RPC" --private-key "$DEPLOYER_PK" --value 0 "$DEPLOYER_EVM" >/dev/null 2>&1 || true
+sleep 2; b2=$(cast block-number --rpc-url "$L1_RPC")
+n1=$(cast block-number --rpc-url "$NODE1_URI/ext/bc/$BLOCKCHAIN_ID/rpc" 2>/dev/null || echo 0)
+echo "  node0 block $b1 -> $b2 ; node1 block $n1"
+check "L1 produces a block after a tx" "[ '$b2' -gt '$b1' ]"
+check "node1 following the L1 chain (within 2 blocks)" "[ \$(( $b2 - $n1 )) -le 2 ] && [ \$(( $b2 - $n1 )) -ge -2 ]"
 
 echo
 [ "$fail" = "0" ] && say "PHASE 3 VERIFIED ✓" || die "phase 3 verification FAILED"

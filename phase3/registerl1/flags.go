@@ -108,12 +108,15 @@ func parseFlags() *config {
 	c.pChainBID, err = ids.FromString(*pChainBID)
 	fatal(err, "parse pchain-blockchain-id")
 
-	pkBytes, err := hex.DecodeString(trim0x(*blsPub))
-	fatal(err, "decode bls-pub")
-	if len(pkBytes) != bls.PublicKeyLen {
-		log.Fatalf("bls-pub must be %d bytes, got %d", bls.PublicKeyLen, len(pkBytes))
+	// bls-pub is only needed by leg A (initiate); leg B (complete) reads it from the checkpoint.
+	if *mode == "initiate" || *blsPub != "" {
+		pkBytes, err := hex.DecodeString(trim0x(*blsPub))
+		fatal(err, "decode bls-pub")
+		if len(pkBytes) != bls.PublicKeyLen {
+			log.Fatalf("bls-pub must be %d bytes, got %d", bls.PublicKeyLen, len(pkBytes))
+		}
+		copy(c.blsPub[:], pkBytes)
 	}
-	copy(c.blsPub[:], pkBytes)
 
 	v, ok := new(big.Int).SetString(*value, 10)
 	if !ok {
