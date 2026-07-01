@@ -1,10 +1,11 @@
 # WRITEUP — PoA L1 with a C-Chain ERC-20 as the future gas/stake token
 
-> Status: **Phases 0–2 complete** (PoA L1 + C-Chain ERC-20 as the L1 native gas token via ICTT).
-> Phases 3–4 (PoA→PoS, cross-chain settlement) next — this writeup grows as they land. Detail in
-> `docs/` (`ARCHITECTURE.md`, `ROADMAP.md`, `GOTCHAS.md`, `REQUIREMENTS.md`, and `PHASE2.md` for
-> the full Phase-2 plan + adversarial review + results); scripts in `phase1/` + `phase2/`;
-> operator tooling in `tools/`.
+> Status: **Phases 0–3 complete** (PoA L1 → C-Chain ERC-20 as the native gas token via ICTT →
+> PoA➜PoS handoff + a 2nd validator staked through the P-Chain round trip). Phase 4 (cross-chain
+> settlement) next — this writeup grows as it lands. Detail in `docs/` (`ARCHITECTURE.md`,
+> `ROADMAP.md`, `GOTCHAS.md`, `REQUIREMENTS.md`, and `PHASE2.md`/`PHASE3.md` for the full per-phase
+> plan + adversarial review + as-built results); scripts in `phase1/`–`phase3/`; operator tooling
+> in `tools/`.
 
 ## What was built
 A local Avalanche network (avalanchego `tmpnet`) with a **subnet-EVM L1** (chainId 99001) running
@@ -46,6 +47,33 @@ The C-Chain "tokenized cash" ERC-20 is bridged to the L1 so that it *is* the nat
   `addCollateral` → sends are unblocked. From then on every bridge-minted native is backed 1:1 by
   cash locked in the home.
 
+### Phase 3 — PoA➜PoS handoff + a staked validator
+The same ERC-20 now also **secures the validator set**: a `NativeTokenStakingManager` takes control
+of the L1, and a 2nd validator (**node1**) joins by *staking bridged native*, through the full
+P-Chain round trip — not the conversion tx.
+- **Move control admin ➜ StakingManager.** Deploy `NativeTokenStakingManager` (stake = the L1's
+  native token; `weightToValueFactor = 5e18`) and `initialize` it against the existing
+  `ValidatorManager`. Control moves with a single **`PoAManager.transferValidatorManagerOwnership
+  (StakingManager)`** — the ValidatorManager's `owner` becomes the StakingManager, so every
+  set-changing entrypoint is now `onlyOwner`-gated to it. The old `admin key → PoAManager` path
+  reverts `OwnableUnauthorizedAccount` from then on. This is a one-way ownership transfer (no
+  contract path back), so the step is gated pre (target has code + is initialized for this VM) and
+  post (owner moved + PoAManager path reverts).
+- **Stake is bridged native.** A dedicated staker key is funded by **bridging 110 cash → native**
+  (`phase2/bridge.sh`) — the token's third role, on the same rails as Phase 2. node1 then stakes
+  100 native.
+- **The staking round trip (L1 ↔ P-Chain).** `NativeTokenStakingManager.initiateValidatorRegistration
+  {value: 100e18}` emits a `RegisterL1Validator` Warp message → the signature-aggregator signs it
+  with the **L1 subnet** set → `platform l1 register-validator` submits the `RegisterL1ValidatorTx`
+  to the P-Chain → the P-Chain's `L1ValidatorRegistration(registered=true)` ack is signed (again by
+  the L1 subnet) and delivered to **`completeValidatorRegistration`** via the Warp tx predicate,
+  which marks node1 **Active** in the ValidatorManager. A small Go tool (`phase3/registerl1/`,
+  reusing the Phase-1 aggregate/predicate/waitMined code) drives both Warp legs and checkpoints to
+  `run/phase3-state.json` so the two legs are idempotent/resumable inside the 1-day expiry.
+- **node1 genuinely validates** — before registering it was made to *track* the subnet via a
+  **single-node restart** (`phase3/track-node1/`, using the tmpnet library) that never bounces node0
+  (the sole subnet signer for both Warp legs) and preserves its RPC port.
+
 ## Key decisions & tradeoffs
 - **PoAManager wrapper** (vs. admin EOA owning the manager directly): it's the repo's documented
   PoA→PoS migration path, so Phase 3 is a single `transferValidatorManagerOwnership` call. Costs
@@ -77,6 +105,21 @@ The C-Chain "tokenized cash" ERC-20 is bridged to the L1 so that it *is* the nat
 - **`ewoq` is the C-Chain operator/cash holder** (the dedicated deployer has no C-Chain balance);
   a **dedicated relayer key** signs deliveries, with **both** primary nodes tracked so the embedded
   aggregator reaches quorum on both signing subnets. See `docs/GOTCHAS.md` G12–G15.
+- **(P3) node1 enters at churn-capped voting weight 20, not parity.** The ValidatorManager's churn
+  rail (`maxChurn 20%`, `churnPeriodSeconds 0`) caps a single registration at 20% of the current
+  total, so 100 native → weight 20 while node0 stays at 100. The *economic* stake (100 native)
+  equals node0's nominal weight; voting parity is a lifecycle operation (repeated delegation round
+  trips), deliberately out of scope for the milestone. The asymmetry is the rail working as designed,
+  not a bug.
+- **(P3) The P→L1 ack is signed by the L1 subnet, not the primary network.** Verified against the
+  Warp precompile: a message whose source is the P-Chain is verified against the *receiving L1's own*
+  subnet validator set (`subnet-evm .../warp/config.go:234`, independent of `requirePrimaryNetworkSigners`).
+  So node0 alone (100 of 120) signs both legs — no primary-network quorum needed. (`docs/GOTCHAS.md` G16.)
+- **(P3) The handoff is irreversible and leaves node0 reweight-frozen.** Only `PoAManager` can move
+  ValidatorManager ownership, and it loses ownership in the act; afterward the StakingManager can
+  *remove* node0 (`forceInitiateValidatorRemoval`) but cannot reweight it (it's non-PoS). The
+  production-grade fix — own the manager via a timelock/multisig instead of a bare StakingManager so
+  the set stays governable — is noted as the headline hardening step (`docs/PHASE3.md`).
 
 ## What works / what doesn't
 **Works (verified — `phase1/verify.sh`):** L1 produces blocks; **exactly one validator** in both
@@ -91,8 +134,19 @@ debited exactly `value + gasUsed·effectiveGasPrice` — proving gas was paid fr
 balance. Cross-checks: remote `getTotalMinted` Δ == cash locked in the home Δ == 5e18;
 `getIsCollateralized() == true`. The relayer connected to ≥67% stake on both signing subnets.
 
-**Not yet:** Phases 3–4. Also, `tools/validator-admin.sh` performs only the L1-side `initiate*`
-of validator ops; completing them needs the P-chain round trip (Phase-3 machinery).
+**Works (verified — `phase3/verify.sh`):** PoA➜PoS. The ValidatorManager `owner` is the
+StakingManager and the `admin → PoAManager` path reverts (control moved). **Two** validators now
+exist in both P-Chain state (`getCurrentValidators` = 2) and the contract: node0 Active (weight 100)
++ **node1 Active (weight 20)**, `l1TotalWeight = 120`. node1 arrived **via staking, not conversion**
+— its StakingManager PoS-owner is the funded staker (≠0) while node0's is 0 (PoA-origin). The L1
+keeps producing blocks and node1 stays in sync (genuinely validating). Live hurdle: on the idle
+P-Chain the `RegisterL1ValidatorTx` first failed Warp verification because the preferred block's
+proposerVM P-Chain height lagged below the conversion height (empty validator set); advancing the
+P-Chain a few blocks fixed it (`docs/GOTCHAS.md` G17).
+
+**Not yet:** Phase 4 (cross-chain settlement). Also, `tools/validator-admin.sh` performs only the
+L1-side `initiate*` of validator ops; completing them needs the P-chain round trip (now available in
+`phase3/`).
 
 ## Runbook (reproduce Phase 1)
 Prereqs (Phase 0, one-time): subnet-evm plugin built into `run/plugins/<vmID>`; contracts compiled
@@ -128,12 +182,25 @@ bash phase2/bridge.sh <recipient> <amountWei>
 ```
 Addresses land in `run/env.sh`; the relayer runs in tmux session `relayer` (log `run/relayer.log`).
 
+## Runbook (reproduce Phase 3 — on the running Phase-1/2 L1)
+```bash
+cd ~/work
+bash phase3/track-node1.sh        # node1 tracks the subnet (single-node restart; node0 untouched)
+bash phase3/deploy-staking.sh     # NativeTokenStakingManager + ExampleRewardCalculator, initialize
+bash phase3/handoff.sh            # transferValidatorManagerOwnership(PoAManager -> StakingManager) [IRREVERSIBLE, gated]
+bash phase3/fund-staker.sh        # bridge 110 cash -> native to a fresh staker key
+# If the P-Chain is idle, advance it past the conversion height so the register tx verifies (G17):
+#   /opt/fde/repos/platform-cli/platform subnet create --rpc-url "$NODE_URI" --key-name ewoq --allow-insecure-http   # x2
+bash phase3/register-validator.sh # leg A initiate -> platform-cli register -> leg B complete (idempotent)
+bash phase3/verify.sh             # GATE: node1 Active in P-Chain AND ValidatorManager, via staking
+```
+node1's BLS/PoP are read live from `info.getNodeID`; state checkpoints to `run/phase3-state.json`.
+Full design + adversarial review + as-built results: `docs/PHASE3.md`.
+
 ## Next steps
-- **Phase 3 (PoA→PoS):** deploy `NativeTokenStakingManager`, hand the validator set over with a
-  single `transferValidatorManagerOwnership(PoAManager → StakingManager)`, then bring up the 2nd L1
-  validator and register it through the full P-Chain round trip. Stake is the bridged native — fund
-  the staker with `phase2/bridge.sh`. The L1 signing set grows, so the relayer's tracked-peers/
-  quorum get revisited then.
-- **Phase 4 (settlement):** payer on C-Chain pays a distinct payee on the L1, reusing the Phase-2
-  bridge end to end.
-- Full Phase-2 design + adversarial review + as-built results: `docs/PHASE2.md`.
+- **Phase 4 (settlement):** payer on C-Chain pays a *distinct* payee on the L1, reusing the Phase-2
+  bridge end to end (`phase2/bridge.sh <payee> <amount>`) — the machinery is already in place.
+- **Hardening (from Phase 3):** own the ValidatorManager via a timelock/multisig (not a bare
+  StakingManager) so the set stays governable; ramp node1 to voting parity via delegation; exercise
+  the reward/uptime path (validator removal + reward accrual). See `docs/PHASE3.md`.
+- Full per-phase design + adversarial review + as-built results: `docs/PHASE2.md`, `docs/PHASE3.md`.
