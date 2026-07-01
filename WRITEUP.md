@@ -77,7 +77,7 @@ sequenceDiagram
     Admin->>Stk: deploy + initialize(VM)
     Admin->>PoA: transferValidatorManagerOwnership(Stk)
     PoA->>VM: transferOwnership(Stk)
-    Note over VM: one-way; admin→PoA path now reverts
+    Note over VM: one-way — admin→PoA path now reverts
     Staker->>Stk: leg A — initiateValidatorRegistration value 100e18 (Warp → P-Chain)
     P-->>Stk: leg B — L1ValidatorRegistration registered=true (Warp ack → complete)
     Note over VM: node1 Active — weight 20 (churn-capped), l1TotalWeight = 120

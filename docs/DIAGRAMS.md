@@ -127,7 +127,7 @@ sequenceDiagram
     Note over VM: owner = StakingManager. admin→PoA path now reverts.
 
     Note over Staker: B. Fund by bridging cash → native (Phase-2 rails)
-    Staker->>Staker: 110 cash bridged in; stake 100 native
+    Staker->>Staker: 110 cash bridged in, stake 100 native
 
     Note over Staker,P: C. Register round trip (Warp, both directions)
     Staker->>Stk: initiateValidatorRegistration (stake 100e18 as msg.value)
