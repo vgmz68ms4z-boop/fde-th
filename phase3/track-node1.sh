@@ -49,14 +49,14 @@ if [ -f "$SIGAGG_CFG" ]; then
   tmp="$(mktemp)"
   jq --argjson peers "$PEERS" '."manually-tracked-peers" = $peers' "$SIGAGG_CFG" > "$tmp"
   mv "$tmp" "$SIGAGG_CFG"
-  if tmux has-session -t sigagg 2>/dev/null; then
-    say "restarting tmux session 'sigagg'"
-    tmux send-keys -t sigagg C-c; sleep 1
-    tmux send-keys -t sigagg \
-      "/opt/fde/repos/icm-services/build/signature-aggregator --config-file $SIGAGG_CFG 2>&1 | tee $WORK/run/sigagg.log" C-m
-  else
-    say "WARN: no 'sigagg' tmux session — start it with the refreshed config before step D"
-  fi
+  jq . "$SIGAGG_CFG" >/dev/null || die "sigagg config is not valid JSON"
+  # (Re)launch via kill-session + new -d (the sigagg pane runs the bare binary, so `send-keys C-c`
+  # would exit the pane and drop the session — mirror start-relayer.sh's robust pattern instead.)
+  SIGAGG_BIN=/opt/fde/repos/icm-services/build/signature-aggregator
+  say "(re)launching tmux session 'sigagg'"
+  tmux kill-session -t sigagg 2>/dev/null || true
+  : > "$WORK/run/sigagg.log"
+  tmux new -d -s sigagg "$SIGAGG_BIN --config-file $SIGAGG_CFG 2>&1 | tee $WORK/run/sigagg.log"
 else
   say "WARN: $SIGAGG_CFG not found — generate it (both peers + L1 subnet) before step D"
 fi
