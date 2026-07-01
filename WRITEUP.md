@@ -203,4 +203,8 @@ Full design + adversarial review + as-built results: `docs/PHASE3.md`.
 - **Hardening (from Phase 3):** own the ValidatorManager via a timelock/multisig (not a bare
   StakingManager) so the set stays governable; ramp node1 to voting parity via delegation; exercise
   the reward/uptime path (validator removal + reward accrual). See `docs/PHASE3.md`.
+- **Production-readiness reflection:** `docs/PROD-REFLECTION.md` traces the whole build from the
+  C‑P‑X launch through Phase 3 and maps every demo shortcut to its production change (custody/keys,
+  the trusted genesis pre-mint, the rewards-vs-peg conflict, governance/upgradeability, HA, audits),
+  with a severity-ranked backlog.
 - Full per-phase design + adversarial review + as-built results: `docs/PHASE2.md`, `docs/PHASE3.md`.
