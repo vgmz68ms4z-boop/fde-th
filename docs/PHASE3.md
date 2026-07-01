@@ -215,8 +215,10 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
      primary` is kept only as a fallback if a future config diverges. (Corrects the prior draft's
      "primary network signs the ack".)
   - Bounded by the 1-day `registrationExpiry`; resumable on failure; if expired, restart cleanly.
-  - Tooling: `phase3/registerl1/` (Go, **builds + unit-tests green** against pinned modules; on-chain
-    legs wired but unverified end-to-end) + `phase3/register-validator.sh`.
+  - Tooling: `phase3/registerl1/` (Go, builds + unit-tests green against pinned modules; **both
+    on-chain Warp legs now verified end-to-end** — the gate below passed) + `phase3/register-validator.sh`.
+    (The tool's own `README.md` still carries its pre-run "STUB/UNVERIFIED" banner from the plan
+    stage — treat this Results section + the live gate as authoritative; the banner is stale.)
 - **E. Verify** → `phase3/verify.sh`:
   - P-Chain `getCurrentValidators(SUBNET_ID)` → **2** validators incl. node1 (connected).
   - `VM.getValidator(validationID)` → Active, weight 20; node0 Active (100); `l1TotalWeight==120`.
@@ -226,11 +228,11 @@ because** the deployed `churnPeriodSeconds=0`. The deploy script asserts `getChu
   - **node1 genuinely validating:** in the subnet validator set; L1 keeps producing; node1 is
     among the block producers.
 
-## Reproduce (as written — gate not yet run)
+## Reproduce (verified — gate passed 2026-07-01; see Results above)
 `phase3/track-node1.sh` → `phase3/deploy-staking.sh` → `phase3/handoff.sh` →
-`phase3/fund-staker.sh` → `phase3/register-validator.sh` → `phase3/verify.sh`. All step scripts are
-written and syntax/read-only-validated against the live chain (`tup` tuple decode, churn/owner/
-validator queries); the mutating steps run during the build go-ahead.
+`phase3/fund-staker.sh` → `phase3/register-validator.sh` → `phase3/verify.sh`. All step scripts ran
+against the live chain and the gate passed (2 validators, `l1TotalWeight==120`, handoff proven —
+re-confirmed live for this review).
 
 ## Files
 - **New:** `phase3/{track-node1,deploy-staking,handoff,fund-staker,register-validator,verify}.sh`,

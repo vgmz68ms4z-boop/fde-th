@@ -1,4 +1,4 @@
-# GOTCHAS — issues hit in Phases 0–1 (and how we resolved them)
+# GOTCHAS — issues hit across Phases 0–4 (and how we resolved them)
 
 > A running log of non-obvious problems and their fixes, for the writeup and for anyone
 > reproducing the build. Each entry: symptom → cause → resolution.

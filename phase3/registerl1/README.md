@@ -1,4 +1,4 @@
-# registerl1 — Phase-3 validator-registration warp round trip (STUB)
+# registerl1 — Phase-3 validator-registration warp round trip (VERIFIED)
 
 Drives node1's registration through the `NativeTokenStakingManager` in two legs around the
 P-Chain `RegisterL1ValidatorTx` (issued out of band by `platform-cli l1 register-validator`).
@@ -20,25 +20,21 @@ leg B  -mode complete
   -> aggregate (see -ack-mode) -> deliver to completeValidatorRegistration via warp predicate
 ```
 
-## Status: STUB
-Implemented + **unit-tested** (no network): checkpoint round-trip, `valueToWeight`, the ack and
-RegisterL1Validator message construction (parsed back via the real warp types), and the
-aggregator request encoding. The on-chain legs are wired against verified APIs but are
-**UNVERIFIED end-to-end** — run them against the live L1 during the build and fill the
-`TODO(build)` gaps. Reused from `phase1/initl1`: predicate delivery, `waitMined`, the aggregator
-HTTP client, and tx/key boilerplate.
+## Status: VERIFIED end-to-end
+Both on-chain Warp legs ran against the live L1 and node1 is Active in both P-Chain state and the
+ValidatorManager (`phase3/verify.sh` gate passed; node1 validationID persisted to `run/env.sh`).
+Also unit-tested (no network): checkpoint round-trip, `valueToWeight`, the ack and RegisterL1Validator
+message construction (parsed back via the real warp types), and the aggregator request encoding.
+Reused from `phase1/initl1`: predicate delivery, `waitMined`, the aggregator HTTP client, and tx/key
+boilerplate (the warp-message construction for both legs is net-new — see `docs/PHASE3.md`).
 
-### Open item — leg-B ack signer (`-ack-mode`)
-Who signs the `registered=true` ack is the one thing to confirm before relying on leg B:
-- **`primary`** (default): the P-Chain signs natively after the `RegisterL1ValidatorTx`;
-  justification nil; aggregate against the **primary network** (needs both nodes for 67%).
-  This matches the production ACP-77 flow and the Phase-3 plan.
-- **`subnet`**: the L1 subnet self-attests; justification = the RegisterL1Validator preimage
-  (protobuf); aggregate against the **L1 subnet**. This is what the pinned tests/utils path does
-  (`icm-contracts/tests/utils/validator_manager.go:1488` `ConstructL1ValidatorRegistrationMessage`).
-
-Try `primary` first; if the aggregator/L1 rejects it, fall back to `subnet`. Log the outcome to
-`docs/GOTCHAS.md`.
+### Resolved — leg-B ack signer (`-ack-mode = subnet`)
+Who signs the `registered=true` ack was the one open question. **Answer: `subnet`** — the shipped
+default (`flags.go`, `register-validator.sh`). A message whose source is the P-Chain is verified
+against the *receiving L1's own* subnet set, never the primary network
+(`subnet-evm/precompile/contracts/warp/config.go:234`, independent of `requirePrimaryNetworkSigners`),
+so node0 alone (100 of 120 ≥ 67%) signs both legs. `-ack-mode primary` is retained only as a
+fallback. Detail: `docs/PHASE3.md`, `docs/GOTCHAS.md` G16.
 
 ## Build
 ```

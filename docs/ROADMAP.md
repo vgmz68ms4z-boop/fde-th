@@ -1,15 +1,17 @@
 # ROADMAP — progress & results
 
-> Active scope: **Phases 0–2 complete.** Phases 3–4 next. Full Phase-2 plan + adversarial review
-> + as-built results live in `docs/PHASE2.md`. Update with outcomes/test results as each step
-> completes.
+> **All four phases complete & verified** (2026-07-01). Per-phase plans + adversarial reviews +
+> as-built results live in `docs/PHASE2.md`/`PHASE3.md`; the end-to-end summary is `WRITEUP.md`;
+> the key map is `docs/KEYS.md`; visuals are `docs/DIAGRAMS.md`.
 
 ## Decision log
 - PoA control model → **PoAManager wrapper** (documented PoA→PoS migration path).
 - ValidatorManager deployment → **direct, post-launch, no proxy** (handoff = ownership transfer).
 - ICM runtime → **prebuilt binaries in tmux**.
-- Genesis precompiles baked now → Native Minter (admin = ewoq EOA) + Warp (quorum 67).
-- Local funding → **ewoq** key.
+- Genesis precompiles baked now → Native Minter (admin = **deployer EOA** `0x09489ada…`, verified
+  live — *not* ewoq) + Warp (quorum 67).
+- Local funding / P-Chain signer / C-Chain cash holder → **ewoq** key; L1 deploy/mint → dedicated
+  **deployer** key. Full key map: `docs/KEYS.md`.
 
 ## Phase 0 — Prerequisites & fixes
 - [x] **P0.1** subnet-evm VM plugin built → `~/work/run/plugins/srEXiWaHuhNyGwPUi444Tu47ZEDwxTWrbQiuD7FmgSAQ6X7Dy` (66 MB ELF). Built with `-buildvcs=false` (root-owned repo breaks VCS stamping). VM-ID reconciled with `chain create --vm-id`.

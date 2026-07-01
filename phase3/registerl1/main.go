@@ -16,10 +16,10 @@
 // State is checkpointed to -state (default run/phase3-state.json) so the legs can run in
 // separate invocations and resume after a failure within the 1-day registrationExpiry.
 //
-// STATUS: STUB. The reusable primitives (predicate delivery, waitMined, aggregator HTTP
-// client, event/log extraction, warp message construction) are implemented and unit-tested.
-// The on-chain legs are wired but UNVERIFIED against the live network — notably the leg-B
-// ack signer (see -ack-mode) must be confirmed during the build. Marked TODO(build) inline.
+// STATUS: VERIFIED end-to-end. Both on-chain Warp legs ran against the live L1 and node1 is
+// Active in both P-Chain state and the ValidatorManager (phase3/verify.sh gate passed). The
+// leg-B ack signer is resolved: -ack-mode=subnet (P-Chain-sourced messages verify against the
+// receiving L1's own subnet set — subnet-evm .../warp/config.go:234). See docs/PHASE3.md.
 //
 // Build (mirrors phase1/initl1 — drop into the pinned icm-services module copy):
 //
@@ -338,7 +338,9 @@ func runComplete(ctx context.Context, cfg *config, ck *Checkpoint) {
 	unsigned, err := buildL1ValidatorRegistrationUnsigned(validationID, true, cfg.networkID, pChainBID)
 	must(err, "build L1ValidatorRegistration")
 
-	// ack signer selection — TODO(build): confirm which the running L1 accepts.
+	// ack signer selection — RESOLVED: the running L1 accepts `subnet` (default). A P-Chain-sourced
+	// message is verified against the receiving L1's own subnet set (warp/config.go:234), so node0
+	// alone signs. `primary` is retained only as a fallback.
 	//   primary: the P-Chain (after RegisterL1ValidatorTx) signs natively; justification nil;
 	//            aggregate against the PRIMARY network (needs both nodes for 67%).
 	//   subnet:  the L1 subnet self-attests; justification = RegisterL1Validator preimage;

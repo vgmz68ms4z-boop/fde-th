@@ -1,9 +1,9 @@
 # ARCHITECTURE — verified component map & decisions
 
-> Scope: **Phases 0–2** (PoA L1 + C-Chain ERC-20 as native gas via ICTT). Phase 2 component map,
-> decisions, and as-built results live in `docs/PHASE2.md`; a summary is in *ICTT (Phase 2)* below.
-> Phase 3–4 contracts are forward-pointers. All facts verified against the pinned source in
-> `/opt/fde/repos`, not from memory. Update as work progresses.
+> Scope: the **component/version map and Phase 0–2 design decisions**. Per-phase as-built results
+> live in `docs/PHASE2.md`/`PHASE3.md`; the end-to-end summary is `WRITEUP.md`; keys are in
+> `docs/KEYS.md`; visuals in `docs/DIAGRAMS.md`. **All four phases are complete** (see *Build/run
+> status* below). All facts verified against the pinned source in `/opt/fde/repos`, not from memory.
 
 ## Pinned versions (verified)
 | Component | Version | Path / note |
@@ -48,17 +48,18 @@ Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/validator-manager/`
      blocks start, then deploy ValidatorManager (nonce 0) + PoAManager (nonce 1) and
      `initializeValidatorSet`. Only the ValidatorManager address is committed — the PoAManager is
      just the owner, deployed after and wired via `initialize`. See [GOTCHAS](GOTCHAS.md) G7.
-6. **Dedicated L1 deployer key (pending confirmation).** Use a fresh key (not ewoq) for L1 EVM
+3. **Dedicated L1 deployer key (confirmed, adopted).** Use a fresh key (not ewoq) for L1 EVM
    deploys so contract addresses are deterministic (nonce 0) and isolated from the P-chain signer
-   and the Phase-2 relayer key. Fund it in genesis and make it the Native-Minter admin. EVM nonces
+   and the Phase-2 relayer key. Funded in genesis and set as the Native-Minter admin. EVM nonces
    are per-account-per-chain (P-chain ops don't affect them); the risk reusing ewoq is a stray L1
-   tx shifting the nonce and breaking the committed conversion address.
-3. **Relayer + signature-aggregator run as the prebuilt binaries in tmux** (per the working
+   tx shifting the nonce and breaking the committed conversion address. Full key map: `docs/KEYS.md`.
+4. **Relayer + signature-aggregator run as the prebuilt binaries in tmux** (per the working
    agreement's tmux rule), not docker.
-4. **Native Minter + Warp precompiles are baked into L1 genesis now** (genesis is immutable).
-   `contractNativeMinterConfig.adminAddresses = [deployer EOA]`; the NativeTokenRemote / Staking
-   Manager get *enabled* minter rights at runtime in Phases 2/3. `warpConfig.quorumNumerator = 67`.
-5. **Local network funding via the well-known `ewoq` key** (built into tmpnet and platform-cli;
+5. **Native Minter + Warp precompiles are baked into L1 genesis now** (genesis is immutable).
+   `contractNativeMinterConfig.adminAddresses = [deployer EOA]` (verified live: `= 0x09489ada…`);
+   the NativeTokenRemote / StakingManager get *enabled* minter rights at runtime in Phases 2/3.
+   `warpConfig.quorumNumerator = 67`.
+6. **Local network funding via the well-known `ewoq` key** (built into tmpnet and platform-cli;
    P-chain `--key-name ewoq`, EVM addr `0x8db97C7cEcE249c2b98bDC0226Cc4C2A57BF52FC`). No faucet.
 
 ## Findings worth recording
@@ -92,6 +93,13 @@ Source: `/opt/fde/repos/icm-services/icm-contracts/avalanche/`.
 - **Phase 1: COMPLETE** — PoA L1, one validator (see `ROADMAP.md` for results). Reproduced by
   `phase1/{launch,deploy,verify}.sh` + `run/initl1`. Topology note: 2-node primary network, **one
   L1 validator** (node1 only enables signature-aggregator bootstrap — `GOTCHAS.md` G7d).
+- **Phase 2: COMPLETE** — C-Chain cash ERC-20 bridged (ICTT) to be the L1's native gas token;
+  gate proven (`phase2/verify.sh`). Detail: `docs/PHASE2.md`.
+- **Phase 3: COMPLETE** — PoA→PoS ownership handoff to the StakingManager + a 2nd validator (node1)
+  staked through the full P-Chain round trip; gate proven (`phase3/verify.sh`). Detail: `docs/PHASE3.md`.
+- **Phase 4: COMPLETE** — cross-chain settlement both ways over the same rails; gate proven and
+  repeatable (`phase4/verify.sh`).
+- Live-state verification of all gates and the key map: `WRITEUP.md`, `docs/KEYS.md`, `REVIEW.md`.
 - **Operator tooling:** `tools/` (observability + admin) — see `tools/README.md`.
 - **`initl1` tool** (`phase1/initl1/`): builds the `SubnetToL1Conversion` Warp message, gets it
   signed by the aggregator, and delivers `initializeValidatorSet` via the Warp tx predicate.
