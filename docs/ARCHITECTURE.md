@@ -1,6 +1,6 @@
 # ARCHITECTURE — verified component map & decisions
 
-> Scope: the **component/version map and Phase 0–2 design decisions**. Per-phase as-built results
+> Scope: the **component/version map and cross-phase design decisions**. Per-phase as-built results
 > live in `docs/PHASE2.md`/`PHASE3.md`; the end-to-end summary is `WRITEUP.md`; keys are in
 > `docs/KEYS.md`; visuals in `docs/DIAGRAMS.md`. **All four phases are complete** (see *Build/run
 > status* below). All facts verified against the pinned source in `/opt/fde/repos`, not from memory.
